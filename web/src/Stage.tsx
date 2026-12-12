@@ -3,7 +3,7 @@
  * Everything is procedural (three.js primitives + canvas textures): no model files to load.
  */
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { ContactShadows, Html, Sparkles, RoundedBox } from "@react-three/drei";
+import { ContactShadows, Sparkles, RoundedBox } from "@react-three/drei";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 
@@ -424,28 +424,8 @@ function Character({ p, x, z, look }: { p: StagePlayer; x: number; z: number; lo
           <boxGeometry args={[1.56, 0.05, 0.76]} />
           <meshStandardMaterial color={p.color} emissive={p.color} emissiveIntensity={0.8} />
         </mesh>
-        <Html position={[0, 0.55, 0.36]} center transform distanceFactor={4} zIndexRange={[10, 0]}>
-          <div className={`podium-tag ${p.onTurn ? "on" : ""} ${p.out ? "out" : ""}`}>
-            <b>{p.me ? "YOU" : p.name}</b>
-            <span>{p.out ? "OUT" : "❤️".repeat(p.lives) + "🖤".repeat(Math.max(0, (p.maxLives ?? 3) - p.lives))}</span>
-          </div>
-        </Html>
       </group>
 
-      {p.bubble && (
-        <Html position={[0, 3.05, 0]} center zIndexRange={[30, 20]}>
-          <div key={p.bubble} className={`bubble3d ${p.me ? "me" : ""}`}>
-            {p.bubble}
-          </div>
-        </Html>
-      )}
-      {p.emoji && (
-        <Html position={[0.5, 2.6, 0.4]} center zIndexRange={[40, 30]}>
-          <div key={p.emojiKey} className="emoji-pop">
-            {p.emoji}
-          </div>
-        </Html>
-      )}
     </group>
   );
 }
@@ -589,6 +569,21 @@ function Rig({ focusX }: { focusX: number }) {
   return null;
 }
 
+/** Pins DOM labels (name tags, speech bubbles, reactions) to points in the 3D scene, every frame. */
+function Projector({ anchors, els }: { anchors: [number, number, number][]; els: React.RefObject<(HTMLElement | null)[]> }) {
+  const { camera, size } = useThree();
+  const v = useMemo(() => new THREE.Vector3(), []);
+  useFrame(() => {
+    anchors.forEach((a, i) => {
+      const el = els.current?.[i];
+      if (!el) return;
+      v.set(a[0], a[1], a[2]).project(camera);
+      el.style.transform = `translate(${((v.x + 1) / 2) * size.width}px, ${((1 - v.y) / 2) * size.height}px) translate(-50%, -50%)`;
+    });
+  });
+  return null;
+}
+
 // ───────────────────────── the stage ─────────────────────────
 
 export function layout(n: number) {
@@ -602,6 +597,13 @@ export function layout(n: number) {
 export default function Stage({ players, focus, card, className }: { players: StagePlayer[]; focus: number | null; card: StageCard; className?: string }) {
   const pos = layout(players.length);
   const look = useMemo(() => new THREE.Vector3(), []);
+  const els = useRef<(HTMLElement | null)[]>([]);
+  // three labels per player: name tag on the podium, speech bubble, reaction
+  const anchors: [number, number, number][] = pos.flatMap((p) => [
+    [p.x, 0.5, p.z + 1.32] as [number, number, number],
+    [p.x, 3.15, p.z] as [number, number, number],
+    [p.x + 0.55, 2.7, p.z + 0.4] as [number, number, number],
+  ]);
   const fx = focus !== null && pos[focus] ? pos[focus].x : 0;
   if (card) look.set(0, 3.6, 1.5);
   else look.set(fx, 2, 0);
@@ -638,7 +640,32 @@ export default function Stage({ players, focus, card, className }: { players: St
         ))}
         {card && <QuestionCard key={card.key} card={card} />}
         <ContactShadows position={[0, 0.02, 0]} opacity={0.5} scale={16} blur={2.4} far={4} />
+        <Projector anchors={anchors} els={els} />
       </Canvas>
+      <div className="labels">
+        {players.map((p, i) => (
+          <div key={p.key}>
+            <div ref={(e) => void (els.current[i * 3] = e)} className={`podium-tag ${p.onTurn ? "on" : ""} ${p.out ? "out" : ""}`}>
+              <b>{p.me ? "YOU" : p.name}</b>
+              <span>{p.out ? "OUT" : "❤️".repeat(p.lives) + "🖤".repeat(Math.max(0, (p.maxLives ?? 3) - p.lives))}</span>
+            </div>
+            <div ref={(e) => void (els.current[i * 3 + 1] = e)} className="pin">
+              {p.bubble && (
+                <div key={p.bubble} className={`bubble3d ${p.me ? "me" : ""}`}>
+                  {p.bubble}
+                </div>
+              )}
+            </div>
+            <div ref={(e) => void (els.current[i * 3 + 2] = e)} className="pin">
+              {p.emoji && (
+                <div key={p.emojiKey} className="emoji-pop">
+                  {p.emoji}
+                </div>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

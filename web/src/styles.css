@@ -1068,7 +1068,23 @@ nav > a:hover {
   background: rgba(255, 255, 255, 0.15);
 }
 
-/* 3D overlays */
+/* 3D overlays: positioned every frame by <Projector> */
+.labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.labels .podium-tag,
+.labels .pin {
+  position: absolute;
+  left: 0;
+  top: 0;
+  will-change: transform;
+}
+.mini-grid {
+  max-width: 560px;
+}
 .podium-tag {
   display: flex;
   flex-direction: column;
@@ -1086,7 +1102,7 @@ nav > a:hover {
   font-size: 12px;
   font-family: var(--body);
 }
-.podium-tag.on b {
+.podium-tag.on {
   color: #2a1550;
   text-shadow: none;
 }
