@@ -10,6 +10,7 @@ take the next place (🥇, then 🥈, 🥉…) and leave the stage while the res
 
 Built for the Zama Developer Program, Season 5 — Confidential Gaming. Runs on Sepolia with the Zama Protocol (FHEVM).
 
+- Play it: **https://facevalue-nmok.onrender.com**
 - Contract (Sepolia): [`0x068812BCd5B690b29e25e2807f0b4D90f5C579C1`](https://sepolia.etherscan.io/address/0x068812BCd5B690b29e25e2807f0b4D90f5C579C1)
 
 ## Why it needs FHE
