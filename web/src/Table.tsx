@@ -42,7 +42,10 @@ export default function TableScreen({ id, session, connect, setToast }: Props) {
   useEffect(() => {
     let alive = true;
     let qn = 0;
+    let inFlight = false;
     const tick = async () => {
+      if (inFlight) return; // a slow read must not overlap the next one, or questions get added twice
+      inFlight = true;
       try {
         const tv = await getTable(id);
         const fresh = tv.status >= Status.Playing ? await questions(id, qn) : [];
@@ -51,7 +54,10 @@ export default function TableScreen({ id, session, connect, setToast }: Props) {
         setT(tv);
         if (fresh.length) {
           qn += fresh.length;
-          setQs((q) => [...q, ...fresh]);
+          setQs((q) => {
+            const have = new Set(q.map((x) => x.i));
+            return [...q, ...fresh.filter((x) => !have.has(x.i))];
+          });
         }
         if (tv.status >= Status.Sticking) {
           const r = await reactions(id, reactFrom.current || (await readProvider.getBlockNumber()) - 30);
@@ -62,6 +68,8 @@ export default function TableScreen({ id, session, connect, setToast }: Props) {
         }
       } catch (e) {
         console.warn(e);
+      } finally {
+        inFlight = false;
       }
     };
     tick();
@@ -122,14 +130,15 @@ export default function TableScreen({ id, session, connect, setToast }: Props) {
     if (!want.length) return;
     let stop = false;
     const go = async () => {
-      for (let k = 0; k < 20 && !stop; k++) {
+      // keep trying until the relayer opens it: giving up would leave the table stuck on "checking"
+      for (let k = 0; !stop; k++) {
         try {
           const hs = want.flatMap((q) => (q.kind === CARD.GUESS ? [q.answer, q.higher] : [q.answer]));
           const r = await publicDecrypt(hs);
           if (!stop) setAns((a) => ({ ...a, ...r.values }));
           return;
         } catch {
-          await new Promise((r) => setTimeout(r, 1500)); // the answer is still being opened
+          await new Promise((r) => setTimeout(r, Math.min(1500 + k * 500, 6000)));
         }
       }
     };
@@ -149,7 +158,7 @@ export default function TableScreen({ id, session, connect, setToast }: Props) {
     let stop = false;
     (async () => {
       const hs = await Promise.all(seats.map((s) => readGame.numberHandle(id, s).then(String)));
-      for (let k = 0; k < 20 && !stop; k++) {
+      for (let k = 0; !stop; k++) {
         try {
           const r = await publicDecrypt(hs);
           const out: Record<number, number> = {};
@@ -157,7 +166,7 @@ export default function TableScreen({ id, session, connect, setToast }: Props) {
           if (!stop) setRevealed((x) => ({ ...x, ...out }));
           return;
         } catch {
-          await new Promise((r) => setTimeout(r, 2000));
+          await new Promise((r) => setTimeout(r, Math.min(2000 + k * 500, 6000)));
         }
       }
     })();
@@ -471,14 +480,29 @@ export default function TableScreen({ id, session, connect, setToast }: Props) {
         : `${nameOf(t.turn)} is thinking…`;
   }
   else if (t.status === Status.Checking) banner = "🥁 Checking the guess on the encrypted number…";
+  const bannerTag =
+    t.status === Status.Sticking
+      ? "Stick it"
+      : t.status === Status.Checking
+        ? "The guess"
+        : banner.startsWith("🔐")
+          ? "FHE check"
+          : myTurn
+            ? "Your turn"
+            : "On air";
 
   return (
     <main className={`game ${(t.status === Status.Sticking && playing && !iStuck) || myTurn ? "has-panel" : "watching"}`}>
       <div className="stage-wrap">
         <Stage players={stagePlayers} focus={focus ?? null} card={t.status === Status.Sticking ? null : card} />
+        <span className="onair">
+          <i /> LIVE
+        </span>
+        <span className="tv-channel">Table #{t.id}</span>
         {banner && (
           <div className={`banner ${myTurn ? "mine" : ""}`}>
-            {banner}
+            <span className="banner-tag">{bannerTag}</span>
+            <span className="banner-text">{banner}</span>
             {(t.status === Status.Playing || t.status === Status.Sticking) && <span className={`clock ${timeLeft < 20 ? "low" : ""}`}>⏱ {timeLeft}s</span>}
           </div>
         )}
@@ -499,6 +523,8 @@ export default function TableScreen({ id, session, connect, setToast }: Props) {
         )}
         {t.status === Status.Done && <EndOverlay t={t} me={me} session={session} revealed={revealed} seat={seat} names={names} setToast={setToast} />}
       </div>
+
+      <Ticker qs={full} nameOf={nameOf} />
 
       <div className="hud">
         {t.status === Status.Sticking && playing && !iStuck && <StickPanel target={nameOf(target)} busy={busy} onStick={stick} onPick={preEncrypt} />}
@@ -625,7 +651,8 @@ function StickPanel({ target, busy, onStick, onPick }: { target: string; busy: s
   };
   const funny = [1, 7, 13, 21, 42, 50];
   return (
-    <div className="panel stick-panel">
+    <div className="panel desk stick-panel">
+      <span className="desk-tag">Your move</span>
       <h3>
         ✍️ Write a number for <b>{target}</b>
       </h3>
@@ -688,7 +715,8 @@ function TurnPanel(props: {
   };
   const preview = slot !== null && arg !== null ? questionText(kind, arg, (s) => nameOf(s)) : "";
   return (
-    <div className="panel turn-panel">
+    <div className="panel desk turn-panel">
+      <span className="desk-tag">Your turn</span>
       <div className="mode-tabs">
         <button className={mode === "ask" ? "on" : ""} onClick={() => setMode("ask")}>
           🃏 Ask a question
@@ -764,6 +792,39 @@ function TurnPanel(props: {
 
 // ───────────────────────── clue notebook ─────────────────────────
 
+/** The latest questions scroll past under the stage, like a news ticker. */
+function Ticker({ qs, nameOf }: { qs: Q[]; nameOf: (s: number) => string }) {
+  const items = [...qs]
+    .reverse()
+    .slice(0, 8)
+    .map((q) => {
+      const who = nameOf(q.seat);
+      const Who = who === "you" ? "You" : who;
+      const ask = q.kind === CARD.GUESS ? `${Who} ${who === "you" ? "guess" : "guesses"} ${q.arg}` : `${Who}: “${questionText(q.kind, q.arg, (s) => (s === q.seat ? "my" : nameOf(s)))}”`;
+      const res = q.yes === undefined ? "🔐 checking…" : q.kind === CARD.GUESS ? (q.yes ? "CORRECT 🎉" : q.up === undefined ? "WRONG" : q.up ? "WRONG — HIGHER ⬆" : "WRONG — LOWER ⬇") : q.yes ? "YES ✅" : "NO ❌";
+      return { key: q.i, text: `${ask} — ${res}` };
+    });
+  const list = items.length
+    ? items
+    : [
+        { key: -1, text: "🔒 Every number on this stage is encrypted with Zama FHE" },
+        { key: -2, text: "👀 You can read every forehead except your own" },
+        { key: -3, text: "🃏 Ask with your cards. Guess when you're sure." },
+      ];
+  const base: typeof list = [];
+  while (base.length < 8) base.push(...list);
+  const loop = [...base, ...base]; // two identical halves: the track slides by half and repeats seamlessly
+  return (
+    <div className="ticker game-ticker" aria-live="off">
+      <div className="ticker-track" style={{ animationDuration: `${base.length * 7}s` }}>
+        {loop.map((x, k) => (
+          <span key={`${x.key}-${k}`}>{x.text}</span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function Notebook({ seat, qs, cands, nums, nameOf, revealedMine }: { seat: number; t: TableView; qs: Q[]; cands: number[]; nums: Record<number, number>; nameOf: (s: number) => string; revealedMine?: number }) {
   const mine = qs.filter((q) => isClueFor(q, seat)).reverse();
   const others = qs.filter((q) => !isClueFor(q, seat)).reverse().slice(0, 6);
@@ -783,7 +844,7 @@ function Notebook({ seat, qs, cands, nums, nameOf, revealedMine }: { seat: numbe
       <span className={`ans ${q.yes ? "yes" : "no"}`}>{q.yes ? "YES" : "NO"}</span>
     );
   return (
-    <div className="panel notebook">
+    <div className="panel notebook paper">
       <h3>📓 My number could be… {revealedMine !== undefined && <span className="was">it was {revealedMine}!</span>}</h3>
       <div className="mini-grid">
         {ALL.map((k) => (
@@ -821,7 +882,7 @@ function Notebook({ seat, qs, cands, nums, nameOf, revealedMine }: { seat: numbe
 
 function Feed({ qs, nameOf }: { qs: Q[]; nameOf: (s: number) => string }) {
   return (
-    <div className="panel notebook">
+    <div className="panel notebook paper">
       <h3>📜 What's been asked</h3>
       <ul className="clues">
         {[...qs].reverse().map((q) => (
@@ -880,6 +941,7 @@ function EndOverlay({ t, me, session, revealed, seat, names, setToast }: { t: Ta
     <div className="end-overlay">
       <Confetti on={won} />
       <div className="panel end">
+        <span className="lt-tag">Final scores</span>
         <h1 className={won ? "victory" : ""}>{won ? "YOU WIN!" : ranked && seat >= 0 && t.places[seat] ? `You came ${ordinal(t.places[seat])}` : `${wName} wins!`}</h1>
         {mineWas !== undefined && (
           <p className="reveal-line">

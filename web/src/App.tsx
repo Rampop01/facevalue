@@ -17,7 +17,6 @@ import {
 import { fhe } from "./fhe";
 import { FUND, LOW, keyBalance, keyGame, keyReady, localKey } from "./key";
 import { Avatar, Name, SoundToggles, type Toast, useFirstGesture } from "./ui";
-import Stage, { type Mood, type StageCard, type StagePlayer } from "./Stage";
 import { CARD_INFO } from "./logic";
 import { sfx } from "./sfx";
 import TableScreen from "./Table";
@@ -265,31 +264,50 @@ const TICKER = [
 function Landing() {
   return (
     <main className="home">
-      <section className="tv">
-        <div className="tv-screen">
-          <HeroScene />
-          <span className="onair">
-            <i /> LIVE
-          </span>
-          <span className="tv-channel">FHE · Sepolia</span>
+      <section className="title-card">
+        <div className="bulbs" aria-hidden />
+        <div className="floaters" aria-hidden>
+          {FLOATERS.map((f, k) => (
+            <span key={k} className={`sticky floater ${f.pink ? "pink" : ""}`} style={{ "--x": `${f.x}%`, "--d": `${f.d}s`, "--delay": `${f.delay}s`, "--s": f.s, "--r": `${f.r}deg` } as React.CSSProperties}>
+              {f.n}
+            </span>
+          ))}
         </div>
-        <div className="lower-third">
-          <div className="lt-text">
-            <span className="lt-tag">Tonight's game</span>
-            <h1>
-              Everyone can see your number. <em>Except you.</em>
+        <span className="onair">
+          <i /> LIVE
+        </span>
+        <span className="tv-channel">FHE · Sepolia</span>
+
+        <div className="tc-inner">
+          <div className="tc-text">
+            <span className="lt-tag">A party game · encrypted with Zama FHE</span>
+            <h1 className="tc-title" aria-label="Face Value">
+              {["FACE", "VALUE"].map((w, wi) => (
+                <span key={w} className="tc-word">
+                  {[...w].map((ch, ci) => (
+                    <span key={ci} className={`tc-letter ${wi ? "pink" : ""}`} style={{ "--i": wi * 4 + ci, "--rot": `${[-4, 3, -2, 5, -3, 2, -5, 4, -1][wi * 4 + ci]}deg` } as React.CSSProperties}>
+                      {ch}
+                    </span>
+                  ))}
+                </span>
+              ))}
             </h1>
-            <p>Your friends stick a secret number on your forehead. Ask questions. Guess it first.</p>
+            <p className="tc-line">
+              Everyone can see your number. <em>Except you.</em>
+            </p>
+            <p className="tc-sub">Your friends stick a secret number on your forehead. Ask questions. Guess it first.</p>
+            <div className="lt-actions">
+              <a className="btn big" href="#/play">
+                ▶ Take a seat
+              </a>
+              <button className="btn big ghost" onClick={() => jumpTo("how")}>
+                How to play ↓
+              </button>
+            </div>
           </div>
-          <div className="lt-actions">
-            <a className="btn big" href="#/play">
-              ▶ Take a seat
-            </a>
-            <button className="btn big ghost" onClick={() => jumpTo("how")}>
-              How to play ↓
-            </button>
-          </div>
+          <FlipFace />
         </div>
+
         <div className="ticker" aria-hidden>
           <div className="ticker-track">
             {[...TICKER, ...TICKER].map((t, i) => (
@@ -319,6 +337,59 @@ function Landing() {
         </div>
       </section>
     </main>
+  );
+}
+
+
+const FLOATERS = [
+  { n: 27, x: 4, d: 17, delay: -3, s: 0.8, r: -12 },
+  { n: 8, x: 14, d: 22, delay: -12, s: 0.6, r: 8, pink: true },
+  { n: 50, x: 27, d: 19, delay: -7, s: 0.5, r: -6 },
+  { n: "?", x: 41, d: 24, delay: -16, s: 0.55, r: 10, pink: true },
+  { n: 13, x: 55, d: 18, delay: -1, s: 0.65, r: -9 },
+  { n: 42, x: 68, d: 21, delay: -10, s: 0.9, r: 6 },
+  { n: 3, x: 80, d: 16, delay: -5, s: 0.55, r: -14, pink: true },
+  { n: 21, x: 92, d: 23, delay: -14, s: 0.75, r: 12 },
+];
+
+/** A face with a note on its forehead: you see "?", everyone else sees the number. */
+function FlipFace() {
+  const [k, setK] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setK((x) => x + 1), 2400);
+    return () => clearInterval(t);
+  }, []);
+  const nums = [27, 8, 42, 13, 50, 3, 36];
+  const theirs = k % 2 === 1;
+  const n = nums[Math.floor(k / 2) % nums.length];
+  return (
+    <div className={`flip-face ${theirs ? "theirs" : "yours"}`} aria-hidden>
+      <div className="ff-glow" />
+      <div className="ff-head">
+        <div className="ff-note">
+          <div className="ff-card">
+            <span className="ff-front">?</span>
+            <span className="ff-back">{n}</span>
+          </div>
+        </div>
+        <div className="ff-eyes">
+          <span>
+            <i />
+          </span>
+          <span>
+            <i />
+          </span>
+        </div>
+        <div className="ff-mouth" />
+        <div className="ff-cheek l" />
+        <div className="ff-cheek r" />
+      </div>
+      <div className="ff-body" />
+      <div className="ff-caption">
+        <span className={!theirs ? "on" : ""}>🙂 what you see</span>
+        <span className={theirs ? "on" : ""}>👀 what everyone else sees</span>
+      </div>
+    </div>
   );
 }
 
@@ -622,57 +693,6 @@ function PlayPage(props: { session: Session | null; me: string; connect: () => v
     </main>
   );
 }
-
-// ───────────────────────── a looping 3D mini-game, so the page explains itself ─────────────────────────
-
-type Beat = { who: number; say?: string; card?: { text: string; kind: number }; result?: "yes" | "no" | "right" | "wrong"; resultText?: string; moods?: Mood[]; reveal?: boolean };
-const CAST = [
-  { name: "You", color: "#7aa7ff", hat: "none" as const, note: "?", skin: "#e0ac69" },
-  { name: "Sisi", color: "#ff7eb6", hat: "gele" as const, note: "27", skin: "#8d5524" },
-  { name: "Miemie", color: "#9b8cff", hat: "wool" as const, note: "8", skin: "#ffdbac" },
-  { name: "Bobo", color: "#ffb347", hat: "cap" as const, note: "50", skin: "#c68642" },
-];
-const HERO: Beat[] = [
-  { who: 0, say: "Is my number over 20?", card: { text: "You: Is my number over 20?", kind: 0 }, moods: ["talk", "think", "think", "think"] },
-  { who: 0, card: { text: "You: Is my number over 20?", kind: 0 }, result: "yes", moods: ["laugh", "yes", "yes", "yes"] },
-  { who: 2, say: "Is mine bigger than Bobo's?", card: { text: "Miemie: Is mine bigger than Bobo's?", kind: 1 }, moods: ["think", "idle", "talk", "idle"] },
-  { who: 2, card: { text: "Miemie: Is mine bigger than Bobo's?", kind: 1 }, result: "no", moods: ["no", "no", "think", "laugh"] },
-  { who: 3, say: "Is it 3?! No cap!", card: { text: "Bobo guesses: is it 3?", kind: 7 }, moods: ["think", "think", "think", "talk"] },
-  { who: 3, card: { text: "Bobo guesses: is it 3?", kind: 7 }, result: "wrong", resultText: "HIGHER ⬆", moods: ["laugh", "laugh", "laugh", "shock"] },
-  { who: 0, say: "Is mine even?", card: { text: "You: Is my number even?", kind: 4 }, moods: ["talk", "idle", "idle", "idle"] },
-  { who: 0, card: { text: "You: Is my number even?", kind: 4 }, result: "yes", moods: ["think", "yes", "yes", "yes"] },
-  { who: 0, say: "Is it 42?!", card: { text: "You guess: is it 42?", kind: 7 }, moods: ["talk", "think", "think", "think"] },
-  { who: 0, card: { text: "You guess: is it 42?", kind: 7 }, result: "right", moods: ["win", "shock", "shock", "shock"], reveal: true },
-];
-
-function HeroScene() {
-  const [i, setI] = useState(0);
-  useEffect(() => {
-    const t = setInterval(() => setI((x) => (x + 1) % HERO.length), 2300);
-    return () => clearInterval(t);
-  }, []);
-  const b = HERO[i];
-  const players: StagePlayer[] = CAST.map((c, s) => ({
-    key: `hero-${s}`,
-    name: c.name,
-    color: c.color,
-    hat: c.hat,
-    skin: c.skin,
-    note: s === 0 && b.reveal ? "42" : c.note,
-    me: s === 0 && !b.reveal,
-    lives: s === 3 && i >= 5 ? 2 : 3,
-    mood: b.moods?.[s] ?? "idle",
-    moodKey: i,
-    onTurn: s === b.who,
-    bubble: s === b.who ? b.say : undefined,
-  }));
-  const kind = b.card?.kind ?? 0;
-  const card: StageCard = b.card
-    ? { key: b.card.text, text: b.card.text, color: kind === 7 ? "#e64980" : CARD_INFO[kind].color, icon: kind === 7 ? "🎯" : CARD_INFO[kind].icon, result: b.result, resultText: b.resultText }
-    : null;
-  return <Stage players={players} focus={b.who} card={card} className="hero-stage" />;
-}
-
 
 // ───────────────────────── leaderboard ─────────────────────────
 

@@ -28,13 +28,14 @@ export const decadeLabel = (a: number) => `${a * 10 + 1}–${a * 10 + 10}`;
 
 /** The question as a sentence. `name(seat)` gives a player's display name. */
 export function questionText(kind: number, arg: number, name: (s: number) => string) {
+  const whose = (s: number) => (name(s).toLowerCase() === "you" ? "yours" : `${name(s)}'s`);
   switch (kind) {
     case CARD.OVER:
       return `Is my number over ${arg}?`;
     case CARD.BEAT:
-      return `Is mine bigger than ${name(arg)}'s?`;
+      return `Is mine bigger than ${whose(arg)}?`;
     case CARD.CLOSE:
-      return `Is mine within ${NEAR} of ${name(arg)}'s?`;
+      return `Is mine within ${NEAR} of ${whose(arg)}?`;
     case CARD.DECADE:
       return `Is mine between ${decadeLabel(arg)}?`;
     case CARD.EVEN:
