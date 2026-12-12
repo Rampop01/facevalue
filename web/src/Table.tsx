@@ -524,8 +524,6 @@ export default function TableScreen({ id, session, connect, setToast }: Props) {
         {t.status === Status.Done && <EndOverlay t={t} me={me} session={session} revealed={revealed} seat={seat} names={names} setToast={setToast} />}
       </div>
 
-      <Ticker qs={full} nameOf={nameOf} />
-
       <div className="hud">
         {t.status === Status.Sticking && playing && !iStuck && <StickPanel target={nameOf(target)} busy={busy} onStick={stick} onPick={preEncrypt} />}
         {myTurn && <TurnPanel t={t} seat={seat} nums={known} cands={myCands} nameOf={nameOf} busy={busy} onAsk={ask} onGuess={guess} />}
@@ -791,39 +789,6 @@ function TurnPanel(props: {
 }
 
 // ───────────────────────── clue notebook ─────────────────────────
-
-/** The latest questions scroll past under the stage, like a news ticker. */
-function Ticker({ qs, nameOf }: { qs: Q[]; nameOf: (s: number) => string }) {
-  const items = [...qs]
-    .reverse()
-    .slice(0, 8)
-    .map((q) => {
-      const who = nameOf(q.seat);
-      const Who = who === "you" ? "You" : who;
-      const ask = q.kind === CARD.GUESS ? `${Who} ${who === "you" ? "guess" : "guesses"} ${q.arg}` : `${Who}: “${questionText(q.kind, q.arg, (s) => (s === q.seat ? "my" : nameOf(s)))}”`;
-      const res = q.yes === undefined ? "🔐 checking…" : q.kind === CARD.GUESS ? (q.yes ? "CORRECT 🎉" : q.up === undefined ? "WRONG" : q.up ? "WRONG — HIGHER ⬆" : "WRONG — LOWER ⬇") : q.yes ? "YES ✅" : "NO ❌";
-      return { key: q.i, text: `${ask} — ${res}` };
-    });
-  const list = items.length
-    ? items
-    : [
-        { key: -1, text: "🔒 Every number on this stage is encrypted with Zama FHE" },
-        { key: -2, text: "👀 You can read every forehead except your own" },
-        { key: -3, text: "🃏 Ask with your cards. Guess when you're sure." },
-      ];
-  const base: typeof list = [];
-  while (base.length < 8) base.push(...list);
-  const loop = [...base, ...base]; // two identical halves: the track slides by half and repeats seamlessly
-  return (
-    <div className="ticker game-ticker" aria-live="off">
-      <div className="ticker-track" style={{ animationDuration: `${base.length * 7}s` }}>
-        {loop.map((x, k) => (
-          <span key={`${x.key}-${k}`}>{x.text}</span>
-        ))}
-      </div>
-    </div>
-  );
-}
 
 function Notebook({ seat, qs, cands, nums, nameOf, revealedMine }: { seat: number; t: TableView; qs: Q[]; cands: number[]; nums: Record<number, number>; nameOf: (s: number) => string; revealedMine?: number }) {
   const mine = qs.filter((q) => isClueFor(q, seat)).reverse();

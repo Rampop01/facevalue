@@ -440,33 +440,6 @@ nav > a:hover {
   background: rgba(20, 8, 50, 0.35);
   border-color: rgba(255, 255, 255, 0.4);
 }
-.ticker {
-  margin-top: 18px;
-  overflow: hidden;
-  white-space: nowrap;
-  background: #0b0520;
-  border-top: 2px solid var(--yellow);
-  border-bottom: 2px solid var(--yellow);
-}
-.ticker-track {
-  display: inline-flex;
-  animation: ticker 45s linear infinite;
-}
-.ticker-track span {
-  padding: 9px 26px;
-  font-weight: 800;
-  color: #ffe9a8;
-}
-.ticker-track span::after {
-  content: "★";
-  margin-left: 52px;
-  color: var(--pink);
-}
-@keyframes ticker {
-  to {
-    transform: translateX(-50%);
-  }
-}
 @keyframes slideUp {
   from {
     transform: translateY(40px);
@@ -866,9 +839,6 @@ nav > a:hover {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ticker-track {
-    animation: none;
-  }
 }
 
 .stamp-yes,
@@ -1896,18 +1866,6 @@ nav > a:hover {
   border-radius: 12px;
 }
 
-/* the ticker under the stage */
-.game-ticker {
-  margin: 10px 0 0;
-  border-radius: 10px;
-  font-size: 0.92rem;
-}
-.game-ticker .ticker-track span {
-  padding: 6px 22px;
-}
-.game-ticker .ticker-track span::after {
-  margin-left: 44px;
-}
 
 /* your controls: a game-show desk */
 .desk {
@@ -2260,11 +2218,6 @@ nav > a:hover {
 .title-card .lt-actions {
   animation: slideUp 0.6s ease-out 1.4s both;
 }
-.title-card .ticker {
-  position: relative;
-  z-index: 1;
-  margin: 0;
-}
 
 /* the face: "?" for you, a number for everyone else */
 .flip-face {
@@ -2470,7 +2423,4 @@ nav > a:hover {
   .bulbs {
     animation: none;
   }
-}
-.game-ticker + .hud {
-  margin-top: 20px;
 }

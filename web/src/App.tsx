@@ -251,15 +251,6 @@ function SignIn(props: { me: string; signer: ethers.Signer; profile: Profile | n
 
 const jumpTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
 
-const TICKER = [
-  "🐑 Miemie: “Is mine bigger than Bobo's?” — NO",
-  "🧢 Bobo guesses 3 — WRONG, it's HIGHER ⬆",
-  "🌸 Sisi: “Is mine in the 3-times table?” — YES",
-  "🙂 You: “Is my number over 20?” — YES",
-  "🧢 Bobo loses a ❤️ — the whole stage laughs",
-  "🌸 Sisi guesses 27 — CORRECT 🥇",
-  "🐑 Miemie: “Does mine end in 7?” — NO",
-];
 
 function Landing() {
   return (
@@ -308,13 +299,6 @@ function Landing() {
           <FlipFace />
         </div>
 
-        <div className="ticker" aria-hidden>
-          <div className="ticker-track">
-            {[...TICKER, ...TICKER].map((t, i) => (
-              <span key={i}>{t}</span>
-            ))}
-          </div>
-        </div>
       </section>
 
       <WhoSeesWhat />
