@@ -114,9 +114,17 @@ async function scan() {
   scanned = latest - 5;
 }
 
+// each bot wallet sends one transaction at a time (so its nonces never clash), but different bots and
+// different tables all run at once: nobody waits behind another table's moves
+const queue = new Map<string, Promise<unknown>>();
 async function send(me: Me, what: string, f: () => Promise<ethers.ContractTransactionResponse>) {
-  log(what);
-  await (await f()).wait();
+  const prev = queue.get(me.name) ?? Promise.resolve();
+  const mine = prev.catch(() => {}).then(async () => {
+    log(what);
+    await (await f()).wait(1, 180_000); // never let one lost transaction freeze this bot's queue
+  });
+  queue.set(me.name, mine);
+  return mine;
 }
 
 async function act(id: number) {
@@ -148,17 +156,25 @@ async function act(id: number) {
   const stuck = Number(t.stuck);
 
   if (status === Status.Sticking) {
+    // every bot at the table encrypts and sticks at the same time
+    const jobs: Promise<void>[] = [];
     for (let s = 0; s < n; s++) {
       const me = seats[s];
       const target = (s + 1) % n;
       if (!me || stuck & (1 << target)) continue;
       const k = `stick:${target}`;
       if (did.get(`${id}:${me.name}`) === k) continue;
-      await sleep(300 + Math.random() * 500);
-      const v = chooseNumber(me);
-      const enc = await fhe.createEncryptedInput(CONTRACT, me.wallet.address).add8(v).encrypt();
-      await send(me, `#${id} ${me.name} sticks a number on seat ${target}`, () => me.game.stick(id, enc.handles[0], enc.inputProof, { gasLimit: GAS.stick }));
-      did.set(`${id}:${me.name}`, k);
+      jobs.push(
+        (async () => {
+          const v = chooseNumber(me);
+          const enc = await fhe.createEncryptedInput(CONTRACT, me.wallet.address).add8(v).encrypt();
+          await send(me, `#${id} ${me.name} sticks a number on seat ${target}`, () => me.game.stick(id, enc.handles[0], enc.inputProof, { gasLimit: GAS.stick }));
+          did.set(`${id}:${me.name}`, k);
+        })(),
+      );
+    }
+    if (jobs.length) {
+      await Promise.all(jobs);
       return;
     }
     if (now > last + STICK_TIMEOUT + 6) await send(helper, `#${id} random numbers for the empty foreheads`, () => helper.game.autoStick(id, { gasLimit: GAS.autoStick }));
@@ -228,6 +244,8 @@ async function act(id: number) {
   acted.set(`${id}:${me.name}`, last);
 }
 
+const busy = new Set<number>();
+
 async function main() {
   fhe = await createInstance({ ...SepoliaConfig, network: RPC });
   log(`house is open on ${CONTRACT}: ${house.map((h) => `${h.name} ${h.wallet.address}`).join(", ")}`);
@@ -242,8 +260,14 @@ async function main() {
   for (;;) {
     try {
       await scan();
-      // one table at a time: a bot sending from two tables at once would race its own nonce
-      for (const id of [...tables]) await act(id).catch((e) => log(`#${id} error:`, (e as Error).message?.slice(0, 200)));
+      // every table at once; a table already mid-move is left to finish
+      for (const id of [...tables]) {
+        if (busy.has(id)) continue;
+        busy.add(id);
+        act(id)
+          .catch((e) => log(`#${id} error:`, (e as Error).message?.slice(0, 200)))
+          .finally(() => busy.delete(id));
+      }
     } catch (e) {
       log("loop error:", (e as Error).message?.slice(0, 200));
     }
