@@ -1,5 +1,5 @@
 /**
- * One always-on service: serves the built web app (web/dist) and runs the house players (house.mts).
+ * One always-on service: serves the built web app (web/dist) and runs the house players (house.mts) in a child process.
  * Hosting both together means any visitor wakes it, and an open game keeps it awake (it pings /health).
  */
 import { createServer } from "node:http";
@@ -7,7 +7,7 @@ import { readFile, stat } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 
 const ROOT = join(import.meta.dirname, "..", "web", "dist");
-const TYPES: Record<string, string> = {
+const TYPES = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript",
   ".css": "text/css",
@@ -48,4 +48,18 @@ createServer(async (req, res) => {
   }
 }).listen(Number(process.env.PORT ?? 8080), () => console.log(`serving ${ROOT} on :${process.env.PORT ?? 8080}`));
 
-await import("./house.mts");
+// The house players run in their own process: if they crash (or run out of memory) they come back on their own
+// and the website stays up.
+import { spawn } from "node:child_process";
+function house() {
+  const child = spawn(process.execPath, ["--max-old-space-size=360", "--import", "tsx", "house.mts"], {
+    cwd: import.meta.dirname,
+    stdio: "inherit",
+    env: process.env,
+  });
+  child.on("exit", (code, sig) => {
+    console.log(`house exited (${code ?? sig}); restarting in 5s`);
+    setTimeout(house, 5000);
+  });
+}
+house();

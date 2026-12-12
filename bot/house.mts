@@ -251,4 +251,8 @@ async function main() {
   }
 }
 
+// never let one bad reply from the relayer or an RPC node take the house down
+process.on("unhandledRejection", (e) => log("unhandled:", (e as Error)?.message?.slice(0, 200)));
+process.on("uncaughtException", (e) => log("uncaught:", e?.message?.slice(0, 200)));
+
 main();

@@ -4,7 +4,7 @@
   "type": "module",
   "description": "Face Value's always-on service: serves the web app and runs the house players",
   "scripts": {
-    "start": "tsx server.mts"
+    "start": "node server.mjs"
   },
   "dependencies": {
     "@zama-fhe/relayer-sdk": "0.4.1",
