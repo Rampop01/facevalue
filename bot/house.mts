@@ -154,7 +154,7 @@ async function act(id: number) {
       if (!me || stuck & (1 << target)) continue;
       const k = `stick:${target}`;
       if (did.get(`${id}:${me.name}`) === k) continue;
-      await sleep(1200 + Math.random() * 2000);
+      await sleep(300 + Math.random() * 500);
       const v = chooseNumber(me);
       const enc = await fhe.createEncryptedInput(CONTRACT, me.wallet.address).add8(v).encrypt();
       await send(me, `#${id} ${me.name} sticks a number on seat ${target}`, () => me.game.stick(id, enc.handles[0], enc.inputProof, { gasLimit: GAS.stick }));
@@ -206,7 +206,7 @@ async function act(id: number) {
   const cands = candidates(turn, qs, nums);
   const hand = (t.hand as bigint[]).map(Number);
   const best = bestQuestion(hand, turn, n, cands.length ? cands : ALL, nums);
-  await sleep(1000 + Math.random() * 1500); // a short think, so it feels like a person
+  await sleep(500 + Math.random() * 700); // a short think, so it feels like a person
 
   const again = await reader.getTable(id);
   if (Number(again.status) !== Status.Playing || Number(again.turn) !== turn || Number(again.lastAction) !== last) return;
@@ -247,7 +247,7 @@ async function main() {
     } catch (e) {
       log("loop error:", (e as Error).message?.slice(0, 200));
     }
-    await sleep(1500);
+    await sleep(1000);
   }
 }
 

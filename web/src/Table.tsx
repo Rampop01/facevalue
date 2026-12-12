@@ -33,6 +33,8 @@ export default function TableScreen({ id, session, connect, setToast }: Props) {
   const pre = useRef<{ v: number; p: Promise<{ handle: string; proof: string }> } | null>(null);
   const localStick = useRef(-1); // seat I just slapped a note on (before the chain confirms)
   const [myNote, setMyNote] = useState<{ seat: number; v: number } | null>(null);
+  const [splash, setSplash] = useState(0); // "YOUR TURN!" slams onto the stage
+  const [sent, setSent] = useState<{ kind: number; arg: number; qn: number } | null>(null); // my question, before the block confirms it
 
   const seat = t ? t.players.findIndex((p) => same(p, me)) : -1;
   const playing = seat >= 0;
@@ -73,7 +75,7 @@ export default function TableScreen({ id, session, connect, setToast }: Props) {
       }
     };
     tick();
-    const h = setInterval(tick, 1500);
+    const h = setInterval(tick, 1000);
     const c = setInterval(() => setNow(Date.now() / 1000), 1000);
     return () => {
       alive = false;
@@ -187,6 +189,20 @@ export default function TableScreen({ id, session, connect, setToast }: Props) {
   const known = useMemo(() => ({ ...nums, ...revealed }), [nums, revealed]);
   const myCands = useMemo(() => (seat >= 0 ? candidates(seat, full, known) : ALL), [seat, full, known]);
 
+  // the browser tab says so too, in case they're looking elsewhere
+  const myTurnNow = !!t && seat >= 0 && t.status === Status.Playing && t.turn === seat;
+  useEffect(() => {
+    if (!myTurnNow) return;
+    const base = document.title;
+    let k = 0;
+    const h = setInterval(() => (document.title = document.hidden && k++ % 2 === 0 ? "🟡 YOUR TURN — Face Value" : base), 1000);
+    document.title = "🟡 YOUR TURN — Face Value";
+    return () => {
+      clearInterval(h);
+      document.title = base;
+    };
+  }, [myTurnNow]);
+
   // on my turn, someone else's answered question leaves the stage after a moment, so the stage is mine
   const [cleared, setCleared] = useState(-1);
   const lastQ = full[full.length - 1];
@@ -242,10 +258,11 @@ export default function TableScreen({ id, session, connect, setToast }: Props) {
       }
       if (was.status === Status.Sticking && t.status === Status.Playing) setTimeout(() => say(lines.start()), 900);
       if (t.status === Status.Playing && (was.turn !== t.turn || was.status !== Status.Playing) && t.turn === seat) {
+        setSplash(Date.now());
         setTimeout(() => {
           sfx.select();
           say(lines.you());
-        }, 600);
+        }, 300);
       }
       // a player lost a life
       t.lives.forEach((l, s) => {
@@ -401,7 +418,15 @@ export default function TableScreen({ id, session, connect, setToast }: Props) {
       // a lagging node can show an old hand for a moment: make sure the card is really the one on screen
       const fresh = await getTable(id);
       if (fresh.turn !== seat || fresh.hand[slot] !== t!.hand[slot]) throw new Error("Your cards just changed — pick again.");
-      await (await session!.game.ask(id, slot, arg, { gasLimit: GAS.ask })).wait();
+      const tx = await session!.game.ask(id, slot, arg, { gasLimit: GAS.ask });
+      setSent({ kind: t!.hand[slot], arg, qn: qs.length }); // up on the stage now, not a block later
+      setBusy("📮 Sent — the chain is answering…");
+      try {
+        await tx.wait();
+      } catch (e) {
+        setSent(null);
+        throw e;
+      }
     });
   const guess = (g: number) =>
     run("🎯 Locking in your guess…", async () => {
@@ -423,7 +448,10 @@ export default function TableScreen({ id, session, connect, setToast }: Props) {
   // ───────── the stage ─────────
   const n = t.players.length;
   const last = full[full.length - 1];
-  const card: StageCard = last
+  const sending = sent && full.length === sent.qn ? sent : null;
+  const card: StageCard = sending
+    ? { key: `sent-${sending.qn}`, text: `You: ${questionText(sending.kind, sending.arg, (s) => (s === seat ? "my" : nameOf(s)))}`, color: CARD_INFO[sending.kind].color, icon: CARD_INFO[sending.kind].icon }
+    : last
     ? {
         key: last.i,
         text: last.kind === CARD.GUESS ? `${nameOf(last.seat) === "you" ? "You guess" : nameOf(last.seat) + " guesses"}: is it ${last.arg}?` : `${last.seat === seat ? "You" : nameOf(last.seat)}: ${questionText(last.kind, last.arg, (s) => (s === last.seat ? "my" : nameOf(s)))}`,
@@ -505,8 +533,8 @@ export default function TableScreen({ id, session, connect, setToast }: Props) {
             : "On air";
 
   return (
-    <main className={`game ${(t.status === Status.Sticking && playing && !iStuck) || myTurn ? "has-panel" : "watching"}`}>
-      <div className="stage-wrap">
+    <main className={`game ${myTurn ? "mine " : ""}${(t.status === Status.Sticking && playing && !iStuck) || myTurn ? "has-panel" : "watching"}`}>
+      <div className={`stage-wrap ${myTurn ? "my-turn" : ""}`}>
         <Stage players={stagePlayers} focus={focus ?? null} card={t.status === Status.Sticking || (toClear >= 0 && cleared === toClear) ? null : card} />
         <span className="onair">
           <i /> LIVE
@@ -519,6 +547,7 @@ export default function TableScreen({ id, session, connect, setToast }: Props) {
             {(t.status === Status.Playing || t.status === Status.Sticking) && <span className={`clock ${timeLeft < 20 ? "low" : ""}`}>⏱ {timeLeft}s</span>}
           </div>
         )}
+        {myTurn && splash > 0 && <TurnSplash key={splash} />}
         {busy && (
           <div className="busy-pill">
             <span className="spinner" />
@@ -802,6 +831,29 @@ function TurnPanel(props: {
 }
 
 // ───────────────────────── clue notebook ─────────────────────────
+
+/** Big "YOUR TURN!" in sticky-note letters, for a moment. */
+function TurnSplash() {
+  const [on, setOn] = useState(true);
+  useEffect(() => {
+    const h = setTimeout(() => setOn(false), 1900);
+    return () => clearTimeout(h);
+  }, []);
+  if (!on) return null;
+  return (
+    <div className="turn-splash" aria-live="assertive">
+      {["YOUR", "TURN!"].map((w, wi) => (
+        <span key={w} className="tc-word">
+          {[...w].map((ch, ci) => (
+            <span key={ci} className={`tc-letter ${wi ? "pink" : ""}`} style={{ "--i": wi * 4 + ci, "--rot": `${[-4, 3, -2, 5, -3, 2, -5, 4, -1][wi * 4 + ci]}deg` } as React.CSSProperties}>
+              {ch}
+            </span>
+          ))}
+        </span>
+      ))}
+    </div>
+  );
+}
 
 function Notebook({ seat, qs, cands, nums, nameOf, revealedMine }: { seat: number; t: TableView; qs: Q[]; cands: number[]; nums: Record<number, number>; nameOf: (s: number) => string; revealedMine?: number }) {
   const mine = qs.filter((q) => isClueFor(q, seat)).reverse();

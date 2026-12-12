@@ -2424,3 +2424,75 @@ nav > a:hover {
     animation: none;
   }
 }
+
+/* ───────── it's YOUR turn: impossible to miss ───────── */
+.turn-splash {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, rgba(20, 8, 50, 0.55), transparent 70%);
+  animation: splashOut 1.9s ease-in both;
+}
+.turn-splash .tc-word {
+  justify-content: center;
+}
+.turn-splash .tc-letter {
+  animation: letterSlap 0.45s cubic-bezier(0.2, 1.7, 0.4, 1) calc(var(--i) * 0.05s) both;
+}
+@keyframes splashOut {
+  0%,
+  78% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.85) translateY(-40px);
+  }
+}
+.stage-wrap.my-turn {
+  border-color: var(--yellow);
+  animation: turnGlow 1.4s ease-in-out infinite;
+}
+@keyframes turnGlow {
+  0%,
+  100% {
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5), 0 0 0 2px rgba(255, 232, 102, 0.6), 0 0 30px rgba(255, 232, 102, 0.25);
+  }
+  50% {
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5), 0 0 0 4px rgba(255, 232, 102, 0.95), 0 0 70px rgba(255, 232, 102, 0.55);
+  }
+}
+.game.mine .banner {
+  font-size: 1.15rem;
+  padding: 8px 12px 8px 8px;
+}
+.game.mine .banner-tag {
+  font-size: 0.85rem;
+  animation: pulse 1s ease-in-out infinite;
+}
+.game.mine .desk {
+  border-color: var(--yellow);
+  box-shadow: 0 0 0 2px rgba(255, 232, 102, 0.55), 0 0 40px rgba(255, 232, 102, 0.22), 0 20px 50px rgba(0, 0, 0, 0.3);
+}
+.game.mine .desk-tag {
+  font-size: 0.85rem;
+  padding: 4px 14px;
+  top: -14px;
+  background: #e5193c;
+  color: #fff;
+  animation: pulse 1s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .stage-wrap.my-turn,
+  .game.mine .banner-tag,
+  .game.mine .desk-tag {
+    animation: none;
+  }
+}
