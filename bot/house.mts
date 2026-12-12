@@ -91,6 +91,33 @@ async function table(id: number): Promise<Q[]> {
   });
 }
 
+/**
+ * Encrypting a number builds a zero-knowledge proof, which is slow on a small server (minutes on a
+ * free CPU). The proof is tied to the contract and the bot's wallet, not to a table, so each bot keeps
+ * one encrypted number ready in the background and sticking is just a transaction.
+ */
+type Ready = { v: number; handle: Uint8Array; proof: Uint8Array };
+const ready = new Map<string, Promise<Ready>>();
+let encQueue: Promise<unknown> = Promise.resolve(); // one proof at a time: they share the CPU
+function prepare(me: Me): Promise<Ready> {
+  const p = encQueue.then(async () => {
+    const v = chooseNumber(me);
+    const t0 = Date.now();
+    const enc = await fhe.createEncryptedInput(CONTRACT, me.wallet.address).add8(v).encrypt();
+    log(`${me.name} has a number ready (${((Date.now() - t0) / 1000).toFixed(0)}s to encrypt)`);
+    return { v, handle: enc.handles[0], proof: enc.inputProof };
+  });
+  encQueue = p.catch(() => {});
+  ready.set(me.name, p);
+  p.catch(() => ready.delete(me.name));
+  return p;
+}
+function takeReady(me: Me): Promise<Ready> {
+  const p = ready.get(me.name) ?? prepare(me);
+  ready.delete(me.name);
+  return p;
+}
+
 /** What number would this character stick on someone? */
 function chooseNumber(me: Me) {
   if (me.name === "Sisi") return pick([23, 29, 31, 37, 41, 43, 47, 17, 19, 13]); // primes: no "even" or "3-times" help
@@ -166,10 +193,13 @@ async function act(id: number) {
       if (did.get(`${id}:${me.name}`) === k) continue;
       jobs.push(
         (async () => {
-          const v = chooseNumber(me);
-          const enc = await fhe.createEncryptedInput(CONTRACT, me.wallet.address).add8(v).encrypt();
-          await send(me, `#${id} ${me.name} sticks a number on seat ${target}`, () => me.game.stick(id, enc.handles[0], enc.inputProof, { gasLimit: GAS.stick }));
-          did.set(`${id}:${me.name}`, k);
+          const r = await takeReady(me);
+          try {
+            await send(me, `#${id} ${me.name} sticks a number on seat ${target}`, () => me.game.stick(id, r.handle, r.proof, { gasLimit: GAS.stick }));
+            did.set(`${id}:${me.name}`, k);
+          } finally {
+            prepare(me); // the next one starts cooking right away
+          }
         })(),
       );
     }
@@ -257,6 +287,7 @@ async function main() {
       log(`register ${me.name} failed:`, (e as Error).message?.slice(0, 160));
     }
   }
+  for (const me of house) prepare(me);
   for (;;) {
     try {
       await scan();
