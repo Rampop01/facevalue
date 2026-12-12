@@ -401,6 +401,7 @@ export default function TableScreen({ id, session, connect, setToast }: Props) {
       name: names[s] || short(p),
       color: colorOf(p),
       hat: b?.hat ?? "none",
+      skin: b?.skin,
       note: !stuck ? "" : shown !== undefined ? String(shown) : mine || seat < 0 ? "?" : "…",
       me: mine && shown === undefined,
       lives: t.lives[s],

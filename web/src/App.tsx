@@ -294,20 +294,20 @@ function HowItWorks() {
   return (
     <section id="how" className="how-it-works">
       <h2 className="section-title">How it works</h2>
-      <p className="section-sub">Five steps. You're playing Ijapa 🐢 and Aunty Amebo 🦜.</p>
+      <p className="section-sub">Five steps. You're playing Sisi 🌸 and Miemie 🐑.</p>
 
       <div className="step">
         <div className="step-visual">
           <div className="heads">
             <div className="head-demo">
               <Note n={27} />
-              <span className="face">🐢</span>
-              <small>Ijapa</small>
+              <span className="face">🌸</span>
+              <small>Sisi</small>
             </div>
             <div className="head-demo">
               <Note n={8} />
-              <span className="face">🦜</span>
-              <small>Aunty Amebo</small>
+              <span className="face">🐑</span>
+              <small>Miemie</small>
             </div>
             <div className="head-demo me">
               <Note n="?" pink />
@@ -321,7 +321,7 @@ function HowItWorks() {
           <h3>Everyone gets a number on their forehead</h3>
           <p>
             Each player secretly writes a number from <b>1 to 50</b> and sticks it on the next player's forehead. You can see
-            Ijapa's <b>27</b> and Amebo's <b>8</b>. Your own? No idea. Everyone else can see it.
+            Sisi's <b>27</b> and Miemie's <b>8</b>. Your own? No idea. Everyone else can see it.
           </p>
         </div>
       </div>
@@ -341,7 +341,7 @@ function HowItWorks() {
           <span className="step-n">2</span>
           <h3>On your turn, play a question card</h3>
           <p>
-            You get <b>3 random cards</b>. Pick one: <i>"Is mine over 20?"</i>, <i>"Is mine bigger than Ijapa's?"</i>,{" "}
+            You get <b>3 random cards</b>. Pick one: <i>"Is mine over 20?"</i>, <i>"Is mine bigger than Sisi's?"</i>,{" "}
             <i>"Is mine even?"</i>… The cards change every turn, so you can't just ask the same thing.
           </p>
         </div>
@@ -350,7 +350,7 @@ function HowItWorks() {
       <div className="step">
         <div className="step-visual">
           <div className="answer-demo">
-            <span className="q">"Is mine bigger than Ijapa's (27)?"</span>
+            <span className="q">"Is mine bigger than Sisi's (27)?"</span>
             <span className="stamp-yes">YES!</span>
             <span className="dim">so it's 28–50</span>
           </div>
@@ -368,16 +368,16 @@ function HowItWorks() {
       <div className="step">
         <div className="step-visual">
           <div className="answer-demo">
-            <span className="q">🦜 "Is mine within 5 of yours?"</span>
+            <span className="q">🐑 "Is mine within 5 of yours?"</span>
             <span className="stamp-no">NO!</span>
-            <span className="dim">👂 Amebo is 8 → yours isn't 3–13</span>
+            <span className="dim">👂 Miemie is 8 → yours isn't 3–13</span>
           </div>
         </div>
         <div className="step-text">
           <span className="step-n">4</span>
           <h3>Listen to other people's questions</h3>
           <p>
-            When Amebo asks <i>"Is mine within 5 of yours?"</i>, the answer is a clue about <b>your</b> number too — you can see
+            When Miemie asks <i>"Is mine within 5 of yours?"</i>, the answer is a clue about <b>your</b> number too — you can see
             hers. Sneaky. The notebook catches these for you.
           </p>
         </div>
@@ -540,17 +540,17 @@ function PlayPage(props: { session: Session | null; me: string; connect: () => v
 type Beat = { who: number; say?: string; card?: { text: string; kind: number }; result?: "yes" | "no" | "right" | "wrong"; resultText?: string; moods?: Mood[]; reveal?: boolean };
 const CAST = [
   { name: "You", color: "#7aa7ff", hat: "none" as const, note: "?", skin: "#e0ac69" },
-  { name: "Ijapa", color: "#6fbf73", hat: "shell" as const, note: "27" },
-  { name: "Aunty Amebo", color: "#ff7eb6", hat: "gele" as const, note: "8", skin: "#8d5524" },
-  { name: "Uncle Cap", color: "#ffb347", hat: "cap" as const, note: "50", skin: "#c68642" },
+  { name: "Sisi", color: "#ff7eb6", hat: "gele" as const, note: "27", skin: "#8d5524" },
+  { name: "Miemie", color: "#9b8cff", hat: "wool" as const, note: "8", skin: "#ffdbac" },
+  { name: "Bobo", color: "#ffb347", hat: "cap" as const, note: "50", skin: "#c68642" },
 ];
 const HERO: Beat[] = [
   { who: 0, say: "Is my number over 20?", card: { text: "You: Is my number over 20?", kind: 0 }, moods: ["talk", "think", "think", "think"] },
   { who: 0, card: { text: "You: Is my number over 20?", kind: 0 }, result: "yes", moods: ["laugh", "yes", "yes", "yes"] },
-  { who: 2, say: "Is mine bigger than Uncle Cap's?", card: { text: "Amebo: Is mine bigger than Uncle Cap's?", kind: 1 }, moods: ["think", "idle", "talk", "idle"] },
-  { who: 2, card: { text: "Amebo: Is mine bigger than Uncle Cap's?", kind: 1 }, result: "no", moods: ["no", "no", "think", "laugh"] },
-  { who: 3, say: "Is it 3?! No cap!", card: { text: "Uncle Cap guesses: is it 3?", kind: 7 }, moods: ["think", "think", "think", "talk"] },
-  { who: 3, card: { text: "Uncle Cap guesses: is it 3?", kind: 7 }, result: "wrong", resultText: "HIGHER ⬆", moods: ["laugh", "laugh", "laugh", "shock"] },
+  { who: 2, say: "Is mine bigger than Bobo's?", card: { text: "Miemie: Is mine bigger than Bobo's?", kind: 1 }, moods: ["think", "idle", "talk", "idle"] },
+  { who: 2, card: { text: "Miemie: Is mine bigger than Bobo's?", kind: 1 }, result: "no", moods: ["no", "no", "think", "laugh"] },
+  { who: 3, say: "Is it 3?! No cap!", card: { text: "Bobo guesses: is it 3?", kind: 7 }, moods: ["think", "think", "think", "talk"] },
+  { who: 3, card: { text: "Bobo guesses: is it 3?", kind: 7 }, result: "wrong", resultText: "HIGHER ⬆", moods: ["laugh", "laugh", "laugh", "shock"] },
   { who: 0, say: "Is mine even?", card: { text: "You: Is my number even?", kind: 4 }, moods: ["talk", "idle", "idle", "idle"] },
   { who: 0, card: { text: "You: Is my number even?", kind: 4 }, result: "yes", moods: ["think", "yes", "yes", "yes"] },
   { who: 0, say: "Is it 42?!", card: { text: "You guess: is it 42?", kind: 7 }, moods: ["talk", "think", "think", "think"] },

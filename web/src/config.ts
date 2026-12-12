@@ -30,12 +30,12 @@ export const GAS = {
   react: 200_000n,
 };
 
-export type Bot = { address: string; name: string; emoji: string; style: string; color: string; smart: number; nerve: number; hat: "shell" | "gele" | "cap" };
+export type Bot = { address: string; name: string; emoji: string; style: string; color: string; smart: number; nerve: number; hat: "wool" | "gele" | "cap"; skin: string };
 const BOT_ADDRS = (env.VITE_BOTS ?? "").split(",").filter(Boolean);
 export const BOTS: Bot[] = [
-  { name: "Ijapa", emoji: "🐢", style: "The cunning tortoise. Asks the perfect question, guesses only when sure.", color: "#6fbf73", smart: 0.95, nerve: 0.85, hat: "shell" as const },
-  { name: "Aunty Amebo", emoji: "🦜", style: "Listens to everybody's questions. Guesses way too early.", color: "#ff7eb6", smart: 0.7, nerve: 0.35, hat: "gele" as const },
-  { name: "Uncle Cap", emoji: "🧢", style: "Sticks wild numbers on people. Asks whatever. Swears he knew.", color: "#ffb347", smart: 0.45, nerve: 0.55, hat: "cap" as const },
+  { name: "Sisi", emoji: "🌸", style: "Cool, calm, too clever. Asks the perfect question, guesses only when sure.", color: "#ff7eb6", smart: 0.95, nerve: 0.85, hat: "gele" as const, skin: "#8d5524" },
+  { name: "Miemie", emoji: "🐑", style: "Fluffy and excited. Listens to everyone, guesses way too early.", color: "#9b8cff", smart: 0.7, nerve: 0.35, hat: "wool" as const, skin: "#ffdbac" },
+  { name: "Bobo", emoji: "🧢", style: "Sticks wild numbers on people. Asks whatever. Swears he knew.", color: "#ffb347", smart: 0.45, nerve: 0.55, hat: "cap" as const, skin: "#c68642" },
 ]
   .slice(0, BOT_ADDRS.length)
   .map((b, i) => ({ ...b, address: BOT_ADDRS[i] }));

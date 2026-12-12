@@ -230,9 +230,9 @@ export function stopMusic() {
 // ───────────── voices: the narrator, and each house bot ─────────────
 const VOICES: Record<string, { names: string[]; rate: number; pitch: number }> = {
   narrator: { names: ["Daniel", "Google UK English Male", "Arthur", "Alex", "Fred"], rate: 1.0, pitch: 0.85 },
-  Ijapa: { names: ["Rishi", "Fred", "Google US English"], rate: 0.95, pitch: 1.4 },
-  "Aunty Amebo": { names: ["Samantha", "Karen", "Moira", "Tessa", "Google UK English Female"], rate: 1.18, pitch: 1.25 },
-  "Uncle Cap": { names: ["Aaron", "Ralph", "Alex", "Google US English"], rate: 1.05, pitch: 0.7 },
+  Sisi: { names: ["Samantha", "Karen", "Tessa", "Google UK English Female"], rate: 1.0, pitch: 1.1 },
+  Miemie: { names: ["Moira", "Fiona", "Victoria", "Google US English"], rate: 1.2, pitch: 1.6 },
+  Bobo: { names: ["Aaron", "Ralph", "Alex", "Google US English"], rate: 1.05, pitch: 0.7 },
 };
 function pickVoice(names: string[]) {
   const vs = speechSynthesis.getVoices().filter((v) => v.lang.startsWith("en"));
@@ -270,29 +270,29 @@ export const lines = {
 
 /** What the house bots say. Each has its own voice. */
 export const botLines: Record<string, Record<string, () => string>> = {
-  Ijapa: {
-    ask: () => pick(["Let me think slowly.", "A wise question, coming up.", "Hmm hmm."]),
-    guess: () => pick(["I know it now.", "The tortoise is sure.", "Watch and learn."]),
-    wrong: () => pick(["Ehn? Impossible.", "A small mistake."]),
-    stick: () => pick(["A clever number for you, my friend.", "Heh heh. Good luck with this one."]),
-    laugh: () => pick(["Heh heh heh.", "Oh dear."]),
-    win: () => "The tortoise wins again!",
+  Sisi: {
+    ask: () => pick(["Let me think, darling.", "A clever question, coming up.", "Hmm. Interesting."]),
+    guess: () => pick(["I know it now.", "Sisi is sure.", "Watch and learn."]),
+    wrong: () => pick(["Excuse me? Impossible.", "A tiny mistake. Tiny."]),
+    stick: () => pick(["A clever number for you, my friend.", "Good luck with this one, sweetie."]),
+    laugh: () => pick(["Hahaha, oh dear.", "Oh no. Oh no no."]),
+    win: () => "Sisi wins. Obviously.",
   },
-  "Aunty Amebo": {
-    ask: () => pick(["Tell me, tell me!", "I heard everything, but answer me this.", "Ehen?"]),
-    guess: () => pick(["I know it! Somebody told me!", "It's this one, my dear!"]),
-    wrong: () => pick(["Who gave me wrong gist?!", "Ah! They lied to me!"]),
-    stick: () => pick(["Wait till you see what I wrote, eh!", "I'm telling everybody your number!"]),
-    laugh: () => pick(["Hahaha! I can't breathe!", "Ehhh, see your life!"]),
-    win: () => "Aunty Amebo has won. Tell everybody!",
+  Miemie: {
+    ask: () => pick(["Ooh ooh, my turn!", "Tell me, tell me!", "Is it? Is it?"]),
+    guess: () => pick(["I know it! I know it!", "It's this one, I can feel it!"]),
+    wrong: () => pick(["Mie mie! Who lied to me?!", "Aww, so close!"]),
+    stick: () => pick(["Hee hee, wait till you see this one!", "I wrote a fluffy number for you!"]),
+    laugh: () => pick(["Hahaha! Mie mie mie!", "Ehhh, I can't breathe!"]),
+    win: () => "Miemie wins! Mie mie!",
   },
-  "Uncle Cap": {
+  Bobo: {
     ask: () => pick(["I already know, I'm just asking.", "No cap, this is the question.", "Easy one."]),
     guess: () => pick(["On my life, it's this.", "I knew it all along."]),
     wrong: () => pick(["That was a warm up.", "I meant the other number."]),
     stick: () => pick(["Trust me, it's a normal number.", "No cap, this one suits you."]),
-    laugh: () => pick(["Ha! Cap!", "Big laugh, no cap."]),
-    win: () => "Uncle Cap wins. And that's no cap.",
+    laugh: () => pick(["Ha! Big laugh!", "Hahaha, no cap!"]),
+    win: () => "Bobo wins. And that's no cap.",
   },
 };
 export function botSay(name: string, kind: string) {

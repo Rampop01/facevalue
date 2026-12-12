@@ -1,5 +1,5 @@
 /**
- * The house players of Face Value: Ijapa, Aunty Amebo and Uncle Cap.
+ * The house players of Face Value: Sisi, Miemie and Bobo.
  *
  *  - Each is an ordinary player with its own wallet. It can read the numbers on the OTHER foreheads (the chain
  *    allows that for everyone at the table) but never its own: it works its number out from public YES/NO
@@ -93,8 +93,8 @@ async function table(id: number): Promise<Q[]> {
 
 /** What number would this character stick on someone? */
 function chooseNumber(me: Me) {
-  if (me.name === "Ijapa") return pick([23, 29, 31, 37, 41, 43, 47, 17, 19, 13]); // primes: no "even" or "3-times" help
-  if (me.name === "Uncle Cap") return pick([1, 2, 49, 50, 13, 7, 48]); // the extremes, no cap
+  if (me.name === "Sisi") return pick([23, 29, 31, 37, 41, 43, 47, 17, 19, 13]); // primes: no "even" or "3-times" help
+  if (me.name === "Bobo") return pick([1, 2, 49, 50, 13, 7, 48]); // the extremes, no cap
   return 1 + Math.floor(Math.random() * 50);
 }
 

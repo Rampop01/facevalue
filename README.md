@@ -77,7 +77,7 @@ cd bot && npm install && npm start           # serves web/dist + runs the house 
 ```
 VITE_CONTRACT=0xeAA40c50C132E0EcAf09fbBfc3672bdD438ABA97
 VITE_DEPLOY_BLOCK=12321219
-VITE_BOTS=<Ijapa>,<Aunty Amebo>,<Uncle Cap>
+VITE_BOTS=<Sisi>,<Miemie>,<Bobo>
 ```
 
 Deploy your own: put `MNEMONIC=...` (or `PRIVATE_KEY=...`) in `.deployer.env`, then `npx hardhat deploy --network sepolia`.

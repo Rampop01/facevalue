@@ -13,7 +13,7 @@ export type StagePlayer = {
   key: string;
   name: string;
   color: string;
-  hat?: "shell" | "gele" | "cap" | "none";
+  hat?: "wool" | "gele" | "cap" | "none";
   skin?: string;
   note: string; // what the sticky note shows ("?" on your own head, "" before anything is stuck)
   me?: boolean;
@@ -158,6 +158,11 @@ function StampTexture(text: string, good: boolean) {
 // ───────────────────────── one character ─────────────────────────
 
 const toon = (c: string) => new THREE.MeshToonMaterial({ color: c });
+/** puffs of wool for Miemie's hair: [x, y, z, radius] */
+const WOOL: [number, number, number, number][] = [
+  [0, 0.12, 0, 0.3], [0.28, 0.02, 0.1, 0.24], [-0.28, 0.02, 0.1, 0.24], [0.16, 0.1, 0.3, 0.2], [-0.16, 0.1, 0.3, 0.2],
+  [0.4, -0.12, -0.12, 0.22], [-0.4, -0.12, -0.12, 0.22], [0, 0.05, -0.3, 0.27], [0.25, 0.15, -0.2, 0.22], [-0.25, 0.15, -0.2, 0.22],
+];
 const SKINS = ["#f1c27d", "#c68642", "#8d5524", "#e0ac69", "#ffdbac", "#a0522d"];
 
 function Character({ p, x, z, look }: { p: StagePlayer; x: number; z: number; look: THREE.Vector3 }) {
@@ -173,7 +178,7 @@ function Character({ p, x, z, look }: { p: StagePlayer; x: number; z: number; lo
   const slapAt = useRef(-10);
   const blinkAt = useRef(2 + Math.random() * 3);
   const seed = useMemo(() => Math.random() * 10, []);
-  const skin = p.skin ?? (p.hat === "shell" ? "#8fd18a" : SKINS[(p.key.charCodeAt(3) || 0) % SKINS.length]);
+  const skin = p.skin ?? (p.hat === "wool" ? "#ffdbac" : SKINS[(p.key.charCodeAt(3) || 0) % SKINS.length]);
   const mats = useMemo(
     () => ({ skin: toon(skin), shirt: toon(p.color), white: toon("#ffffff"), black: toon("#1a1a1a"), dark: toon("#3a1d1d"), shell: toon("#7a5230"), shell2: toon("#a0703c"), gele: toon("#ff4fa3"), gele2: toon("#ffd43b"), cap: toon("#ff8c1a"), grey: toon("#9aa0a6") }),
     [skin, p.color],
@@ -306,11 +311,6 @@ function Character({ p, x, z, look }: { p: StagePlayer; x: number; z: number; lo
         <mesh position={[0, 0.95, 0]} material={mats.shirt} castShadow>
           <capsuleGeometry args={[0.5, 0.6, 8, 20]} />
         </mesh>
-        {p.hat === "shell" && (
-          <mesh position={[0, 1.05, -0.35]} scale={[1, 1.1, 0.7]} material={mats.shell} castShadow>
-            <sphereGeometry args={[0.62, 18, 14, 0, Math.PI * 2, 0, Math.PI / 1.6]} />
-          </mesh>
-        )}
         {/* arms */}
         <group ref={armL} position={[0.5, 1.35, 0]}>
           <mesh position={[0.08, -0.35, 0]} material={mats.shirt} castShadow>
@@ -334,7 +334,7 @@ function Character({ p, x, z, look }: { p: StagePlayer; x: number; z: number; lo
             <sphereGeometry args={[0.62, 28, 22]} />
           </mesh>
           {/* ears */}
-          {p.hat !== "shell" && (
+          {p.hat !== "wool" && (
             <>
               <mesh position={[0.6, -0.02, 0]} material={mats.skin}>
                 <sphereGeometry args={[0.12, 10, 8]} />
@@ -378,6 +378,22 @@ function Character({ p, x, z, look }: { p: StagePlayer; x: number; z: number; lo
               </mesh>
               <mesh position={[-0.3, 0.28, 0]} rotation={[0.2, 0.5, 0.7]} material={mats.gele} castShadow>
                 <torusGeometry args={[0.2, 0.09, 8, 16]} />
+              </mesh>
+            </group>
+          )}
+          {p.hat === "wool" && (
+            <group position={[0, 0.38, -0.05]}>
+              {WOOL.map(([x, y, z, r], i) => (
+                <mesh key={i} position={[x, y, z]} material={mats.white} castShadow>
+                  <sphereGeometry args={[r, 12, 10]} />
+                </mesh>
+              ))}
+              {/* sheep ears */}
+              <mesh position={[0.62, -0.32, 0]} rotation={[0, 0, -0.9]} scale={[1, 0.5, 0.6]} material={mats.skin}>
+                <sphereGeometry args={[0.2, 10, 8]} />
+              </mesh>
+              <mesh position={[-0.62, -0.32, 0]} rotation={[0, 0, 0.9]} scale={[1, 0.5, 0.6]} material={mats.skin}>
+                <sphereGeometry args={[0.2, 10, 8]} />
               </mesh>
             </group>
           )}
