@@ -1,77 +1,432 @@
 # Face Value 🟨🤔
 
-**A party game where your friends stick a secret number on your forehead. Everyone can see it — except you.**
+**A party game where your friends stick a secret number on your forehead. Everyone can see it, except you.**
 
-Each player writes a number from 1 to 50 and sticks it on the forehead of the player to their left. On your turn you
-play one of three question cards about your own number — *"Is mine over 20?"*, *"Is mine bigger than Ada's?"*,
-*"Is it even?"* — and the chain answers YES or NO for the whole table. When you think you know it, guess. Right: you
-take the next place (🥇, then 🥈, 🥉…) and leave the stage while the rest play on. Wrong: you lose a ❤️ and learn
-"higher" or "lower"; lose all three and you take the last free place. Ratings move by finishing order.
+Ask yes-or-no questions about your own number. The chain answers on the encrypted number, so nobody (not the other
+players, not a server, not this website) can lie to you or peek for you. Guess it before everyone else does.
 
-Built for the Zama Developer Program, Season 5 — Confidential Gaming. Runs on Sepolia with the Zama Protocol (FHEVM).
+Built for the **Zama Developer Program, Season 5: Confidential Gaming**, on Sepolia with the Zama Protocol (FHEVM).
 
-- Play it: **https://facevalue-nmok.onrender.com**
-- Contract (Sepolia): [`0x068812BCd5B690b29e25e2807f0b4D90f5C579C1`](https://sepolia.etherscan.io/address/0x068812BCd5B690b29e25e2807f0b4D90f5C579C1) · [verified source on Sourcify](https://repo.sourcify.dev/11155111/0x068812BCd5B690b29e25e2807f0b4D90f5C579C1)
-
-## Why it needs FHE
-
-The forehead game only works if a number can be **visible to everyone except one person**. Online, someone always
-holds the number in the clear — a server, a host, the person who wrote it into a database — and the player wearing
-it has to trust them. FHE turns that rule into an access-control list:
-
-| Step | What happens | Who learns what |
-| --- | --- | --- |
-| Stick | Your friend encrypts the number **in their browser** (`add8` → `externalEuint8` + input proof). `stick()` checks the range on the ciphertext and swaps anything outside 1–50 for `FHE.randEuint8()`-based randomness | Nobody but the writer |
-| Read | `FHE.allow` to every player at the table **and their game keys — except the wearer** | Everyone but you |
-| Ask | `ask()` computes the card on the encrypted number: `gt`, `ge`/`le`, `eq`, `rem`, `add`, and comparisons **between two encrypted numbers** ("bigger than Ada's?", "within 5 of Ada's?") | Only the YES/NO, opened with `makePubliclyDecryptable` |
-| Guess | `guess()` computes `eq` and `gt` on the ciphertext; `settle()` posts the KMS-signed result (`FHE.checkSignatures`) | RIGHT/WRONG + higher/lower |
-| Out / game over | The wearer's number is made publicly decryptable | Everyone, so anyone can check every answer |
-
-The house bots are ordinary players: they decrypt the numbers on *other* foreheads with their own keys and work out
-their own from the public answers, using the same clue logic as the app. The ACL won't let them read their own.
-
-## The cards
-
-Each turn you get 3 different cards, drawn on-chain, so you can't just binary-search:
-
-| Card | Question |
+| | |
 | --- | --- |
-| 📈 Over…? | Is mine over *N*? |
-| 🥊 Beat a friend? | Is mine bigger than *player*'s? |
-| 🧲 Close to a friend? | Is mine within 5 of *player*'s? |
-| 🔟 Which ten? | Is mine between 21–30? |
-| ⚖️ Even? | Is mine even? |
-| 🔚 Last digit? | Does mine end in *d*? |
-| ✖️ 3-times table? | Is mine a multiple of 3? |
+| 🎮 Play | **https://facevalue-nmok.onrender.com** |
+| 📜 Contract (Sepolia) | [`0x068812BCd5B690b29e25e2807f0b4D90f5C579C1`](https://sepolia.etherscan.io/address/0x068812BCd5B690b29e25e2807f0b4D90f5C579C1) · [verified source (Sourcify)](https://repo.sourcify.dev/11155111/0x068812BCd5B690b29e25e2807f0b4D90f5C579C1) |
+| 🧪 Tests | `npx hardhat test` (8 passing, on the FHEVM mock) |
 
-"Bigger than / close to *you*" questions from other players are clues about **your** number too — you can see theirs.
-The app's notebook keeps track of every clue and crosses out the numbers yours can't be.
+---
 
-## Smooth play: game keys
+## Contents
 
-Signing every move in a wallet kills a party game. On first visit you pick a name and authorise a **game key** — a
-small wallet kept in your browser — with one transaction (`register(name, key)`, which forwards a little Sepolia ETH
-for gas). Every move after that is signed silently by the key. The contract maps the key to you; it is allowed to read
-the numbers you may read, and never your own.
+1. [The game in 30 seconds](#the-game-in-30-seconds)
+2. [Why this game needs FHE](#why-this-game-needs-fhe)
+3. [User flow](#user-flow)
+4. [Full rules](#full-rules)
+5. [Confidentiality design](#confidentiality-design)
+6. [Fairness: what a cheater could try, and why it fails](#fairness-what-a-cheater-could-try-and-why-it-fails)
+7. [The contract](#the-contract)
+8. [The app](#the-app)
+9. [The house players (Sisi, Miemie, Bobo)](#the-house-players-sisi-miemie-bobo)
+10. [Architecture](#architecture)
+11. [Run it yourself](#run-it-yourself)
+12. [Repo layout](#repo-layout)
 
-## Repo
+---
 
+## The game in 30 seconds
+
+You've played this at a party: someone sticks a note on your forehead, everyone else can read it, and you ask
+questions until you figure out what it says.
+
+1. **Stick.** Each player secretly writes a number from 1 to 50 and slaps it on the next player's forehead.
+2. **Ask.** On your turn you get 3 random question cards (*"Is mine over 20?"*, *"Is mine bigger than Sisi's?"*,
+   *"Is mine even?"*…). Play one. The whole table sees the answer: **YES** or **NO**.
+3. **Listen.** When someone asks *"Is mine bigger than yours?"*, the answer is a clue about **your** number too.
+4. **Guess.** When you're sure, guess. Right: you win. Wrong: you lose a ❤️ but learn *higher* or *lower*. Lose all
+   three and you're out.
+
+With friends at the table (3 to 5 players), the game doesn't stop at the first correct guess: the rest play on for 🥈
+and 🥉. A 1v1 just has a winner 👑.
+
+---
+
+## Why this game needs FHE
+
+The forehead game depends on one strange rule: **a number that everyone can read except one person**.
+
+Online, that rule is impossible to trust. Somebody always holds the number in the clear: a game server, a host, a
+database. The player wearing it has to trust that nobody tells them, that the answers to their questions are honest,
+and that the number wasn't changed halfway through.
+
+With Fully Homomorphic Encryption (FHE), the number is encrypted in the writer's browser and stays encrypted on-chain
+for the whole game:
+
+- **The access list *is* the rule.** The contract grants decryption rights to every player at the table and
+  deliberately skips the wearer. That isn't a UI choice; the Zama key management service will refuse to decrypt it
+  for them.
+- **Questions are answered on the ciphertext.** *"Is mine bigger than Sisi's?"* compares two encrypted numbers and
+  produces an encrypted YES/NO. Only that single bit is ever opened.
+- **Nobody needs to be trusted.** There is no dealer and no game server that sees the numbers. The app and the house
+  bots only ever see what any player is allowed to see.
+
+Take the encryption away and the game stops working: there's no way to keep your number from you and still let the
+chain answer questions about it honestly.
+
+---
+
+## User flow
+
+### From landing page to your first game
+
+```mermaid
+flowchart TD
+    A[Open the site] --> B[Landing page<br/>how it works, who sees what, the deck, the contestants]
+    B --> C[Take a seat / Play]
+    C --> D{Wallet connected?}
+    D -- no --> E[Connect wallet<br/>MetaMask on Sepolia]
+    E --> F
+    D -- yes --> F{Registered on this browser?}
+    F -- no --> G["Get your name tag<br/>pick a name → one transaction<br/>register(name, gameKey) + 0.01 Sepolia ETH for gas"]
+    G --> H
+    F -- yes --> H[Pick your table]
+    H --> I["⚡ Play now<br/>1v1 vs a house player, or add more"]
+    H --> J["🍿 Play with friends<br/>choose 2–5 seats → get a link"]
+    H --> K[🃏 Your tables / open tables<br/>rejoin or join someone's table]
+    I --> L[Table opens; the house players walk on stage]
+    J --> M[Lobby: share the link,<br/>friends take a seat, host can start early]
+    K --> M
+    M --> N[Sticking]
+    L --> N
 ```
-contracts/FaceValue.sol   the game (FHEVM, @fhevm/solidity 0.11)
-test/FaceValue.ts         Hardhat tests on the FHEVM mock: ACL (everyone but the wearer), every card vs a plain-TS rule, guesses, timeouts, game keys
-web/                      React + Vite + three.js (react-three-fiber) app, @zama-fhe/relayer-sdk (encrypt, user + public decryption)
-web/src/logic.ts          the rules in plain TS: card texts, clue solver, best question (shared by the app and the bots)
-bot/house.mts             the house players: stick numbers, ask, guess, laugh, settle guesses
-bot/server.mts            serves web/dist and runs the house players in one process
-scripts/e2e-sepolia.mts   a full game on Sepolia against the house
+
+After the one sign-in transaction, **every move is signed silently by your browser's game key**. No wallet pop-ups
+during a game.
+
+### Inside a game
+
+```mermaid
+flowchart TD
+    S["✍️ Sticking (90 s)<br/>tap a number for the next player → it's encrypted in your browser → slap it on"] --> W{Everyone stuck?}
+    W -- no, 90 s passed --> R["autoStick: random encrypted numbers<br/>for the empty foreheads"]
+    R --> P
+    W -- yes --> P[Playing]
+    P --> T{Whose turn?}
+    T -- yours --> Y["🟨 YOUR TURN! (2 min)<br/>3 random cards in your hand"]
+    T -- someone else's --> O["Watch: their question, the chain's answer,<br/>your notebook updates from their clues"]
+    O --> T
+    Y --> Q{Ask or guess?}
+    Q -- ask --> QA["Play a card → the contract computes the answer<br/>on the encrypted number(s) → YES / NO for everyone"]
+    QA --> NB[Notebook crosses out impossible numbers] --> T
+    Q -- guess --> G["The contract checks the guess on the ciphertext<br/>→ the signed result is posted (settle)"]
+    G --> GR{Right?}
+    GR -- yes --> WIN["🥇 You take the next place<br/>(1v1: you win)"]
+    GR -- no --> L["Lose a ❤️, learn HIGHER or LOWER<br/>the stage laughs"]
+    L --> LV{Hearts left?}
+    LV -- yes --> T
+    LV -- no --> OUT[Out: you take the last free place,<br/>your number is revealed]
+    WIN --> E{One player or fewer left?}
+    OUT --> E
+    E -- no --> T
+    E -- yes --> END["Game over: every number is revealed,<br/>ratings move, rematch / share on X"]
+    Y -.->|2 min pass| TO[Anyone can call timeout:<br/>you lose a ❤️, turn moves on]
+    TO --> T
 ```
 
-## Run it
+### What one question looks like under the hood
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor You
+    participant App as Browser (game key)
+    participant C as FaceValue contract
+    participant FHE as Zama coprocessor
+    participant KMS as Zama relayer / KMS
+    actor Table as Everyone at the table
+
+    You->>App: play "Beat a friend? → Sisi"
+    App->>C: ask(table, slot, seat of Sisi)
+    C->>FHE: gt(yourNumber, sisisNumber) on ciphertexts
+    FHE-->>C: encrypted YES/NO (ebool)
+    C->>C: makePubliclyDecryptable(answer), next turn, deal 3 new cards
+    App->>KMS: publicDecrypt(answer handle)
+    KMS-->>App: YES (only this bit, never the numbers)
+    App-->>You: stamp YES, notebook crosses out numbers
+    KMS-->>Table: the same YES for every player
+```
+
+A guess works the same way, except the result changes the game (lives, places), so the decrypted result and its KMS
+signature are posted back on-chain with `settle()`, and the contract checks them with `FHE.checkSignatures`.
+
+---
+
+## Full rules
+
+| | |
+| --- | --- |
+| Players | 2 to 5 per table (people, house players, or a mix) |
+| Numbers | 1 to 50. Out-of-range numbers are swapped for a random one, on the ciphertext |
+| Who you stick on | The next seat (seat *i* sticks on seat *i + 1*, the last seat on seat 0) |
+| Sticking time | 90 seconds; then anyone can call `autoStick` to fill empty foreheads with random encrypted numbers |
+| Hearts | 3 each |
+| Turn time | 2 minutes; then anyone can call `timeout` and the slow player loses a heart |
+| Your hand | 3 different cards each turn, dealt on-chain |
+| A wrong guess | lose a heart, learn whether your number is **higher** or **lower** |
+| Finishing | a right guess takes the best free place; running out of hearts takes the worst free place |
+| End | when one player (or none) is still playing; the last one takes the place that's left |
+| 1v1 | no places, just a winner 👑 |
+| Rating | everyone starts at 1000 and moves by finishing order (see below) |
+
+### The cards
+
+| Card | Question | Encrypted computation | How often it's dealt |
+| --- | --- | --- | --- |
+| 📈 Over…? | Is mine over *N*? (*N* = 1–49) | `gt(n, N)` | 24% |
+| 🥊 Beat a friend? | Is mine bigger than *player*'s? | `gt(n, theirs)` on **two ciphertexts** | 16% |
+| 🧲 Close to a friend? | Is mine within 5 of *player*'s? | `ge(n + 5, theirs) and ge(theirs + 5, n)` | 12% |
+| 🔟 Which ten? | Is mine in 1–10 / 11–20 / … / 41–50? | `ge` and `le` | 14% |
+| ⚖️ Even? | Is mine even? | `rem(n, 2) == 0` | 12% |
+| 🔚 Last digit? | Does mine end in *d*? | `rem(n, 10) == d` | 11% |
+| ✖️ 3-times table? | Is mine a multiple of 3? | `rem(n, 3) == 0` | 11% |
+| 🎯 Guess | Is it *g*? | `eq(n, g)` and `gt(n, g)` | always available |
+
+Because the cards change every turn, you can't just binary-search with "over" questions: you have to make the most of
+the hand you're dealt, and listen to other people's questions.
+
+### Ratings
+
+When a game ends, every pair of players settles up by finishing place: the better-placed player takes points from the
+other, more if the other was rated higher. Each pair moves `clamp(12 + (Rworse − Rbetter) / 30, 4, 24) × 2 / n`
+points, so a 5-player game isn't five times bigger than a 1v1. Ratings never drop below 100. The leaderboard
+(*Best Mind Readers*) reads straight from the contract.
+
+---
+
+## Confidentiality design
+
+### What is encrypted, and who can read it
+
+| Data | Type | Who can decrypt it | When it becomes public |
+| --- | --- | --- | --- |
+| The number on seat *i*'s forehead | `euint8` | every other player at the table **and their game keys**; never seat *i* or seat *i*'s game key | when seat *i* finishes (right guess or out) and at game over |
+| A question's answer | `ebool` | everyone (public decryption) | immediately; that's the point of asking |
+| A guess result + higher/lower | `ebool` × 2 | everyone | immediately, then posted on-chain by `settle()` |
+| Your hand, turn order, hearts, places | plain | everyone | always (that's the game) |
+
+The access list is built in one place, `_place()`:
+
+```solidity
+FHE.allowThis(v);
+for (uint8 s = 0; s < t.players.length; s++) {
+    if (s == target) continue;          // the wearer is skipped
+    address p = t.players[s];
+    FHE.allow(v, p);                    // every other player
+    address k = sessionOf[p];
+    if (k != address(0)) FHE.allow(v, k); // and their game key
+}
+```
+
+### The life of one number
+
+```mermaid
+flowchart LR
+    A["Your friend taps 42"] --> B["Encrypted in their browser<br/>(relayer SDK: add8 + input proof)"]
+    B --> C["stick(): FHE.fromExternal<br/>range check on the ciphertext<br/>(out of range → random)"]
+    C --> D["ACL: everyone but you"]
+    D --> E["Questions computed on it,<br/>only YES/NO bits opened"]
+    E --> F["You finish or the game ends:<br/>makePubliclyDecryptable"]
+    F --> G["Revealed to everyone,<br/>every answer can be checked"]
+```
+
+### Encrypted inputs, not trusted inputs
+
+- A number is encrypted **in the browser of the player who writes it** (`createEncryptedInput(contract, sender).add8(n)`),
+  with a zero-knowledge proof that the sender knows it. The contract accepts it only through `FHE.fromExternal`.
+- The contract never trusts the range: `select(1 ≤ v ≤ 50, v, random)` runs on the ciphertext, so a cheater who sends
+  0 or 255 just gets a random number stuck on their friend, and nobody learns that they tried.
+- Random numbers (`autoStick` and bad input) come from `FHE.randEuint8()`: encrypted randomness that nobody, not even
+  the caller, can see.
+
+---
+
+## Fairness: what a cheater could try, and why it fails
+
+| Attempt | Why it fails |
+| --- | --- |
+| Read my own number from the contract | The ACL doesn't include you. The KMS refuses your decryption request, with your wallet or your game key |
+| Register a second "game key" that is secretly me, or use a friend's | A game key can belong to only one player (`ownerOfSession`), and a key that's already a player can't be registered. Keys get exactly the rights of their owner |
+| Have a friend at the table tell me | That's the party game. It works the same at a real party, and it's why the game is fun with friends |
+| Lie about the answer to my question | Nobody answers: the contract computes it on the ciphertext and the KMS opens it with a signature |
+| Fake a correct guess | `settle()` only accepts a result signed by the KMS (`FHE.checkSignatures`) for the exact handles of that guess |
+| Change my friend's number later | Each forehead can be stuck once (`AlreadyStuck`); the handle is stored and never replaced |
+| Stick an impossible number | It's replaced with a random one on the ciphertext |
+| Stall forever when losing | After 2 minutes anyone can call `timeout` and the staller loses a heart. Sticking has a 90 s limit and `autoStick` |
+| Keep asking the perfect question | Your hand is 3 random cards from the chain each turn |
+| Argue after the game | Every number is revealed at the end: anyone can replay every question and check every answer |
+
+---
+
+## The contract
+
+`contracts/FaceValue.sol`, Solidity 0.8.27, `@fhevm/solidity` 0.11 with `ZamaEthereumConfig` (Sepolia).
+
+### Table lifecycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> Lobby: createTable(seats, guests)
+    Lobby --> Sticking: last seat taken (joinTable) or host calls start()
+    Sticking --> Playing: every forehead stuck (stick / autoStick)
+    Playing --> Playing: ask()  /  timeout()
+    Playing --> Checking: guess()
+    Checking --> Playing: settle() and players still left
+    Checking --> Done: settle() and one or no player left
+    Playing --> Done: timeout() knocks out the second-to-last player
+    Done --> [*]
+```
+
+### Functions
+
+| Function | Who | What it does |
+| --- | --- | --- |
+| `register(name, gameKey)` payable | any wallet | sets your name, links your browser's game key, forwards the ETH you send to the key for gas |
+| `createTable(seats, guests[])` | player | opens a table with 2–5 seats; with guests it's invite-only and the guests (e.g. house players) are invited |
+| `joinTable(id)` / `invite(id, who)` / `start(id)` | player / host | sit down, invite, or start early with 2+ players |
+| `stick(id, externalEuint8, proof)` | player | encrypted number for the next seat; range-checked on the ciphertext |
+| `autoStick(id)` | anyone, after 90 s | random encrypted numbers for empty foreheads |
+| `ask(id, slot, arg)` | player on turn | plays card `slot` of their hand, computes the encrypted answer, makes it publicly decryptable, passes the turn |
+| `guess(id, g)` | player on turn | computes `eq` and `gt` on the ciphertext, moves to Checking |
+| `settle(id, cleartexts, proof)` | anyone | posts the KMS-signed result of the guess; applies hearts, places, ratings |
+| `timeout(id)` | anyone, after 2 min | the player on turn loses a heart |
+| `react(id, emoji)` | player | throws an emoji at the stage |
+| `getTable`, `numberHandle`, `questions`, `questionCount`, `stuckBy`, `leaderboard`, `rosterSize` | view | everything the app and bots need |
+
+**Events:** `Registered`, `TableCreated`, `Invited`, `Joined`, `StickingStarted`, `Stuck`, `Turn`, `Asked`,
+`Guessed`, `Settled`, `Out`, `TimedOut`, `Reacted`, `Finished`, `GameOver`.
+
+**Errors:** `WrongStatus`, `NotYourTurn`, `NotAPlayer`, `Full`, `BadArg`, `TooEarly`, `BadName`, `BadSession`,
+`NotHost`, `AlreadyStuck`.
+
+### Tests (`test/FaceValue.ts`, FHEVM mock)
+
+1. **Everyone can read your number except you**: the ACL, checked by decrypting as every player and as the wearer.
+2. **Out-of-range numbers** are swapped for a random 1–50; a forehead can't be stuck twice.
+3. **Every card answers truthfully**: 24 rounds of questions across all card types, each checked against a
+   plain-TypeScript version of the rule.
+4. **A wrong guess** costs a heart and says higher or lower; **a right guess** wins, and ratings move (1012 / 988).
+5. **Three wrong guesses** and you're out; last one standing wins.
+6. **Places**: the first right guess takes 1st, the others play on for 2nd and 3rd.
+7. **Timeouts**: random numbers after the sticking deadline; stalling costs a heart.
+8. **Game keys**: a key plays for its owner, and can't read its owner's number.
+
+---
+
+## The app
+
+React 19 + Vite, `@zama-fhe/relayer-sdk` (web), ethers 6, three.js with react-three-fiber.
+
+| Screen | What's there |
+| --- | --- |
+| **Landing** | animated sticky-note title; a face whose note flips between "?" (what you see) and a number (what everyone else sees); **Who sees what?**: sit in any seat and watch which numbers you can read, next to the matching `FHE.allow` list; the rules on three sticky notes; the deck; the contestants |
+| **Pick your table** | ⚡ 1v1 or more against house players, 🍿 a table for friends with a share link, your tables, open tables |
+| **Lobby** | seats filling up, share link, invite house players, start early |
+| **The stage** | a 3D game-show stage: toon characters with the notes on their foreheads (yours shows "?"), a question card that flies up and gets stamped YES / NO / HIGHER / LOWER, characters that nod, shake, laugh and look at whoever is talking; LIVE badge, emoji reactions |
+| **Your turn** | "YOUR TURN!" slams onto the stage, the stage glows, the browser tab changes; your 3 cards, the argument pickers (number slider, friends with their visible numbers, tens, digits), or the guess pad |
+| **Notebook** | lined paper with every number 1–50; numbers your number can't be are crossed out in red, using **your** questions and everyone else's questions that compare against you |
+| **End** | every number revealed, places (or 👑 in a 1v1), rematch, share on X |
+| **Leaderboard** | *Best Mind Readers*, straight from the contract |
+
+Small things that matter in a party game:
+
+- **One sign-in, then no pop-ups.** The game key signs moves in the background.
+- **Encryption starts when you tap a number**, so by the time you hit "slap it on", the proof is usually ready.
+- **Your question goes up on stage the moment you send it**, not a block later.
+- **Sound and voices** are synthesised in the browser (drum music, slaps, dings, buzzers; each house player has a
+  voice). Both can be muted in the top bar.
+
+### Game keys
+
+Signing every move in a wallet kills a party game. On first visit the app creates a small wallet in your browser (the
+*game key*) and you register it with one transaction, `register(name, key)`, which also forwards 0.01 Sepolia ETH to
+it for gas. After that the key signs every move. The contract maps the key to you (`_who()`), gives it exactly the
+decryption rights you have (so it can read the other foreheads), and never your own number.
+
+---
+
+## The house players (Sisi, Miemie, Bobo)
+
+Three always-on players, so you can play right away. They're ordinary players: same contract calls, same access
+rules. They decrypt the numbers on **other** foreheads with their own keys and work out their own number from the
+public answers, exactly like you do.
+
+| | Personality | How they play |
+| --- | --- | --- |
+| 🌸 **Sisi** | cool, calm, too clever | almost always asks the best question; guesses only when nearly sure; sticks primes on people (no help from "even?" or "3-times?") |
+| 🐑 **Miemie** | fluffy and excited | listens to everyone; guesses way too early |
+| 🧢 **Bobo** | wild | asks whatever; sticks extreme numbers (1, 2, 49, 50…) |
+
+How a bot thinks (`bot/house.mts`, using the same rules as the app in `web/src/logic.ts`):
+
+1. Decrypt the numbers it's allowed to see.
+2. List every number its own could still be, given every public answer at the table.
+3. Score each card in its hand by how evenly it splits that list; play the best (or, now and then, a silly one).
+4. Guess when the list is short enough for its nerve.
+
+Bots keep an encrypted number ready in the background, so sticking is one transaction. They play every table at
+once, with one transaction queue per bot wallet. They also settle guesses and call timeouts, so a game never gets
+stuck.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Browser
+        UI[React app<br/>3D stage, notebook, sound]
+        GK[Game key<br/>localStorage]
+        SDK[Zama relayer SDK<br/>encrypt, user + public decrypt]
+    end
+    subgraph Render["Render (always on)"]
+        SRV[server.mjs<br/>serves the app, /health]
+        HOUSE[house.mts<br/>Sisi, Miemie, Bobo<br/>restarted if it crashes]
+    end
+    subgraph Sepolia
+        FV[FaceValue.sol]
+        COP[Zama FHE coprocessor]
+    end
+    REL[Zama relayer + KMS]
+
+    UI --> GK -->|moves| FV
+    UI --> SDK -->|input proofs, decryptions| REL
+    FV <--> COP
+    REL <--> COP
+    SRV --> UI
+    HOUSE -->|moves| FV
+    HOUSE -->|encrypt, decrypt| REL
+```
+
+There's no game server with secrets. The Render service only hosts the static app and runs the three house players,
+who hold exactly the same rights as any player at their tables.
+
+---
+
+## Run it yourself
+
+Requirements: Node 22, a Sepolia RPC (the default is publicnode), and some Sepolia ETH.
 
 ```bash
-npm install && npx hardhat test              # contract tests
-cd web && npm install && npm run dev         # the app (set web/.env, see below)
-cd bot && npm install && npm start           # serves web/dist + runs the house players (needs MNEMONIC in .deployer.env)
+# contract
+npm install
+npx hardhat test                       # 8 tests on the FHEVM mock
+
+# the app
+cd web
+npm install
+npm run dev                            # http://localhost:5190
+
+# the house players + the built app
+cd web && npm run build
+cd ../bot && npm install && npm start  # serves web/dist and runs Sisi, Miemie, Bobo
 ```
 
 `web/.env`:
@@ -79,12 +434,44 @@ cd bot && npm install && npm start           # serves web/dist + runs the house 
 ```
 VITE_CONTRACT=0x068812BCd5B690b29e25e2807f0b4D90f5C579C1
 VITE_DEPLOY_BLOCK=12321557
-VITE_BOTS=<Sisi>,<Miemie>,<Bobo>
+VITE_BOTS=<Sisi address>,<Miemie address>,<Bobo address>
 ```
 
-Deploy your own: put `MNEMONIC=...` (or `PRIVATE_KEY=...`) in `.deployer.env`, then `npx hardhat deploy --network sepolia`.
+The bots read `MNEMONIC` from `.deployer.env` (not committed): HD accounts 0, 1 and 2 are Sisi, Miemie and Bobo.
+
+**Deploy your own contract:** put `MNEMONIC=...` (or `PRIVATE_KEY=...`) in `.deployer.env`, then
+`npx hardhat deploy --network sepolia`, and update `web/.env`.
+
+**Host it:** `render.yaml` describes the single Render web service (build the app, `npm start` in `bot/`). Set
+`MNEMONIC` as a secret environment variable.
+
+**A full game from the command line:** `cd bot && npx tsx ../scripts/e2e-sepolia.mts 1` plays a scripted player
+against Sisi on Sepolia (`1,2,3` for all three).
+
+---
+
+## Repo layout
+
+```
+contracts/FaceValue.sol      the game (FHEVM)
+test/FaceValue.ts            contract tests on the FHEVM mock
+deploy/deploy.ts             hardhat-deploy script
+web/src/App.tsx              landing, sign-in, pick your table, leaderboard
+web/src/Table.tsx            a table: lobby, sticking, turns, notebook, end screen
+web/src/Stage.tsx            the 3D stage (procedural characters, no model files)
+web/src/logic.ts             the rules in plain TS: card texts, clue solver, best question (shared with the bots)
+web/src/chain.ts, fhe.ts     contract reads and the Zama relayer SDK (encrypt, decrypt)
+web/src/key.ts               the browser game key
+web/src/sfx.ts               synthesised music, sounds and voices
+bot/house.mts                the house players
+bot/server.mjs               serves the app and keeps the house players running
+scripts/e2e-sepolia.mts      a full game on Sepolia from the command line
+render.yaml                  hosting
+```
+
+---
 
 ## Credits
 
-All 3D is procedural three.js (no model files). All sound is synthesised in the browser; voices use the browser's
-speech engine.
+All 3D is procedural three.js; all sound is synthesised in the browser; voices use the browser's speech engine. Built
+on the Zama Protocol: `@fhevm/solidity` and `@zama-fhe/relayer-sdk`.
