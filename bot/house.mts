@@ -178,7 +178,8 @@ async function act(id: number) {
 
   if (status === Status.Checking) {
     const q = qs[qs.length - 1];
-    if (!q || (!seats[q.seat] && now < last + 12)) return; // a human settles their own guess first
+    if (!q || q.kind !== CARD.GUESS) return; // a lagging node may not show the guess yet
+    if (!seats[q.seat] && now < last + 12) return; // a human settles their own guess first
     const k = `settle:${q.i}`;
     if (did.get(`${id}:help`) === k) return;
     const r = await fhe.publicDecrypt([q.answer, q.higher]);

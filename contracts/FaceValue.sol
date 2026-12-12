@@ -49,8 +49,11 @@ contract FaceValue is ZamaEthereumConfig {
         uint64 lastAction;
         address winner;
         uint8[3] hand; // the three question cards the player on turn may play
+        uint8 top; // places handed out from the top (right guesses)
+        uint8 bottom; // places handed out from the bottom (out of lives)
         address[] players;
         uint8[] lives;
+        uint8[] places; // 0 = still playing, 1 = first, ...
     }
 
     struct Question {
@@ -96,6 +99,7 @@ contract FaceValue is ZamaEthereumConfig {
     event Out(uint256 indexed id, uint8 seat);
     event TimedOut(uint256 indexed id, uint8 seat);
     event Reacted(uint256 indexed id, uint8 seat, uint8 emoji);
+    event Finished(uint256 indexed id, uint8 seat, uint8 place);
     event GameOver(uint256 indexed id, address winner);
 
     error WrongStatus();
@@ -189,6 +193,7 @@ contract FaceValue is ZamaEthereumConfig {
     function _sit(uint256 id, Table storage t, address p) private {
         t.players.push(p);
         t.lives.push(START_LIVES);
+        t.places.push(0);
         emit Joined(id, p, uint8(t.players.length - 1));
     }
 
@@ -319,11 +324,13 @@ contract FaceValue is ZamaEthereumConfig {
         FHE.checkSignatures(h, cleartexts, proof);
         (bool right, bool higher) = abi.decode(cleartexts, (bool, bool));
         emit Settled(id, qi, q.seat, q.arg, right, higher);
+        t.status = Status.Playing;
         if (right) {
-            _finish(id, t, q.seat);
+            // you read your own forehead: take the next place from the top and leave the stage; the rest play on
+            _rank(id, t, q.seat, ++t.top);
+            _afterExit(id, t, q.seat);
             return;
         }
-        t.status = Status.Playing;
         _loseLife(id, t, q.seat);
     }
 
@@ -346,34 +353,45 @@ contract FaceValue is ZamaEthereumConfig {
     function _loseLife(uint256 id, Table storage t, uint8 seat) private {
         t.lives[seat] -= 1;
         if (t.lives[seat] == 0) {
-            FHE.makePubliclyDecryptable(_num[id][seat]); // out: the whole table laughs at your number
+            // out: last free place from the bottom, and the whole table laughs at your number
             emit Out(id, seat);
+            _rank(id, t, seat, uint8(t.players.length) - t.bottom++);
         }
-        uint8 alive = 0;
+        _afterExit(id, t, seat);
+    }
+
+    /// @dev Give `seat` its final place and show everyone its number.
+    function _rank(uint256 id, Table storage t, uint8 seat, uint8 place) private {
+        t.places[seat] = place;
+        if (place == 1) t.winner = t.players[seat];
+        FHE.makePubliclyDecryptable(_num[id][seat]);
+        emit Finished(id, seat, place);
+    }
+
+    /// @dev After a move: next turn, or (one player left) give them the last place and end the game.
+    function _afterExit(uint256 id, Table storage t, uint8 seat) private {
+        uint8 active = 0;
         uint8 last = 0;
         for (uint8 s = 0; s < t.players.length; s++) {
-            if (t.lives[s] > 0) {
-                alive++;
+            if (_active(t, s)) {
+                active++;
                 last = s;
             }
         }
-        if (alive <= 1) {
-            _finish(id, t, last);
+        if (active <= 1) {
+            if (active == 1) _rank(id, t, last, ++t.top);
+            t.status = Status.Done;
+            t.lastAction = uint64(block.timestamp);
+            _rate(t);
+            emit GameOver(id, t.winner);
             return;
         }
         t.turn = _nextAlive(t, seat);
         _newTurn(id, t);
     }
 
-    function _finish(uint256 id, Table storage t, uint8 w) private {
-        t.status = Status.Done;
-        t.winner = t.players[w];
-        t.lastAction = uint64(block.timestamp);
-        for (uint8 s = 0; s < t.players.length; s++) {
-            if (t.lives[s] > 0) FHE.makePubliclyDecryptable(_num[id][s]);
-        }
-        _rate(t, w);
-        emit GameOver(id, t.winner);
+    function _active(Table storage t, uint8 s) private view returns (bool) {
+        return t.lives[s] > 0 && t.places[s] == 0;
     }
 
     /// @dev Deal three different question cards for the player on turn (public randomness: cards are not secret).
@@ -404,24 +422,38 @@ contract FaceValue is ZamaEthereumConfig {
         return TRIPLE;
     }
 
-    function _rate(Table storage t, uint8 w) private {
-        Player storage pw = players[t.players[w]];
-        uint16 gain = 0;
-        for (uint8 s = 0; s < t.players.length; s++) {
-            if (s == w) continue;
-            Player storage pl = players[t.players[s]];
-            int256 g = 12 + (int256(uint256(pl.rating)) - int256(uint256(pw.rating))) / 30;
-            if (g < 4) g = 4;
-            if (g > 24) g = 24;
-            gain += uint16(uint256(g));
-            pl.rating = pl.rating > uint16(uint256(g)) + 100 ? pl.rating - uint16(uint256(g)) : 100;
-            pl.losses += 1;
-            pl.streak = 0;
+    /// @dev Every pair of players settles up by finishing place: the better place takes points from the worse,
+    ///      more when the worse player was rated higher. Split by table size, so a 2-player game moves the same
+    ///      points as before and a 5-player game isn't 4x bigger.
+    function _rate(Table storage t) private {
+        uint256 n = t.players.length;
+        int256[] memory r = new int256[](n);
+        int256[] memory d = new int256[](n);
+        for (uint256 i = 0; i < n; i++) r[i] = int256(uint256(players[t.players[i]].rating));
+        for (uint256 i = 0; i < n; i++) {
+            for (uint256 j = i + 1; j < n; j++) {
+                (uint256 b, uint256 w) = t.places[i] < t.places[j] ? (i, j) : (j, i);
+                int256 g = 12 + (r[w] - r[b]) / 30;
+                if (g < 4) g = 4;
+                if (g > 24) g = 24;
+                g = (g * 2) / int256(n);
+                d[b] += g;
+                d[w] -= g;
+            }
         }
-        pw.rating += gain;
-        pw.wins += 1;
-        pw.streak += 1;
-        if (pw.streak > pw.bestStreak) pw.bestStreak = pw.streak;
+        for (uint256 i = 0; i < n; i++) {
+            Player storage p = players[t.players[i]];
+            int256 nr = r[i] + d[i];
+            p.rating = uint16(uint256(nr < 100 ? int256(100) : nr));
+            if (t.places[i] == 1) {
+                p.wins += 1;
+                p.streak += 1;
+                if (p.streak > p.bestStreak) p.bestStreak = p.streak;
+            } else {
+                p.losses += 1;
+                p.streak = 0;
+            }
+        }
     }
 
     // ───────────────────────── views ─────────────────────────
@@ -477,7 +509,7 @@ contract FaceValue is ZamaEthereumConfig {
         uint8 n = uint8(t.players.length);
         for (uint8 i = 1; i <= n; i++) {
             uint8 s = (from + i) % n;
-            if (t.lives[s] > 0) return s;
+            if (_active(t, s)) return s;
         }
         return from;
     }

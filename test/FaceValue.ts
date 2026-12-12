@@ -164,6 +164,36 @@ describe("Face Value", function () {
     expect(t.winner).to.eq(s[1].address);
   });
 
+  it("the first right guess takes 1st place; the others play on for 2nd and 3rd", async function () {
+    await table(3);
+    await stickAll([11, 22, 33]); // seat1 wears 11, seat2 wears 22, seat0 wears 33
+    await (await game.connect(s[0]).guess(1, 33)).wait();
+    expect((await settle()).right).to.eq(true);
+    let t = await game.getTable(1);
+    expect(t.status).to.eq(Status.Playing); // the game goes on
+    expect(t.places.map(Number)).to.deep.eq([1, 0, 0]);
+    expect(t.winner).to.eq(s[0].address);
+    expect(Number(t.turn)).to.eq(1);
+    // seat1 guesses wrong, then seat2; the finished seat0 is skipped
+    await (await game.connect(s[1]).guess(1, 50)).wait();
+    expect(await settle()).to.deep.eq({ right: false, higher: false });
+    t = await game.getTable(1);
+    expect(Number(t.turn)).to.eq(2);
+    await (await game.connect(s[2]).guess(1, 22)).wait();
+    await settle();
+    t = await game.getTable(1);
+    expect(t.status).to.eq(Status.Done);
+    expect(t.places.map(Number)).to.deep.eq([1, 3, 2]); // seat2 read theirs next; seat1 was left
+    const r = await Promise.all([0, 1, 2].map((i) => game.players(s[i].address).then((p) => Number(p.rating))));
+    expect(r[0]).to.be.greaterThan(r[1]);
+    expect(r[2]).to.be.greaterThan(r[1]);
+    expect(r[0] + r[1] + r[2]).to.eq(3000);
+    expect(Number((await game.players(s[0].address)).wins)).to.eq(1);
+    // everyone's number is public at the end
+    const h = await game.numberHandle(1, 1);
+    expect(Number((await fhevm.publicDecrypt([h])).clearValues[h])).to.eq(11);
+  });
+
   it("random numbers after the sticking timeout; stalling costs a life", async function () {
     await table(3);
     await expect(game.autoStick(1)).to.be.revertedWithCustomError(game, "TooEarly");

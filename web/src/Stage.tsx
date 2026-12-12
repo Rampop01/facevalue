@@ -18,6 +18,8 @@ export type StagePlayer = {
   note: string; // what the sticky note shows ("?" on your own head, "" before anything is stuck)
   me?: boolean;
   lives: number;
+  place?: number; // finished: 1st, 2nd… (tables of 3+)
+  crown?: boolean; // the winner, at the end
   maxLives?: number;
   mood: Mood;
   moodKey?: number | string; // change to replay a mood
@@ -418,7 +420,7 @@ function Character({ p, x, z, look }: { p: StagePlayer; x: number; z: number; lo
       {/* podium */}
       <group position={[0, 0, 0.95]}>
         <RoundedBox args={[1.5, 0.95, 0.7]} radius={0.12} position={[0, 0.48, 0]} castShadow receiveShadow>
-          <meshStandardMaterial color={p.onTurn ? "#ffd43b" : "#2b2f6b"} metalness={0.3} roughness={0.35} emissive={p.onTurn ? "#a87b00" : "#000"} emissiveIntensity={0.4} />
+          <meshStandardMaterial color={p.onTurn ? "#ffd43b" : p.place && !p.out ? "#c9a227" : "#2b2f6b"} metalness={p.place && !p.out ? 0.7 : 0.3} roughness={0.35} emissive={p.onTurn ? "#a87b00" : "#000"} emissiveIntensity={0.4} />
         </RoundedBox>
         <mesh position={[0, 0.96, 0]}>
           <boxGeometry args={[1.56, 0.05, 0.76]} />
@@ -647,7 +649,15 @@ export default function Stage({ players, focus, card, className }: { players: St
           <div key={p.key}>
             <div ref={(e) => void (els.current[i * 3] = e)} className={`podium-tag ${p.onTurn ? "on" : ""} ${p.out ? "out" : ""}`}>
               <b>{p.me ? "YOU" : p.name}</b>
-              <span>{p.out ? "OUT" : "❤️".repeat(p.lives) + "🖤".repeat(Math.max(0, (p.maxLives ?? 3) - p.lives))}</span>
+              <span>
+                {p.out
+                  ? `OUT${p.place ? ` · ${p.place}${["", "st", "nd", "rd"][p.place] ?? "th"}` : ""}`
+                  : p.crown && !p.place
+                    ? "👑 WINNER"
+                    : p.place
+                    ? `${["", "🥇", "🥈", "🥉", "🏅", "🏅"][p.place]} ${p.place}${["", "st", "nd", "rd"][p.place] ?? "th"}`
+                    : "❤️".repeat(p.lives) + "🖤".repeat(Math.max(0, (p.maxLives ?? 3) - p.lives))}
+              </span>
             </div>
             <div ref={(e) => void (els.current[i * 3 + 1] = e)} className="pin">
               {p.bubble && (

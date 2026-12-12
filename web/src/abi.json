@@ -123,6 +123,31 @@
    },
    {
     "indexed": false,
+    "internalType": "uint8",
+    "name": "seat",
+    "type": "uint8"
+   },
+   {
+    "indexed": false,
+    "internalType": "uint8",
+    "name": "place",
+    "type": "uint8"
+   }
+  ],
+  "name": "Finished",
+  "type": "event"
+ },
+ {
+  "anonymous": false,
+  "inputs": [
+   {
+    "indexed": true,
+    "internalType": "uint256",
+    "name": "id",
+    "type": "uint256"
+   },
+   {
+    "indexed": false,
     "internalType": "address",
     "name": "winner",
     "type": "address"
@@ -776,6 +801,16 @@
       "type": "uint8[3]"
      },
      {
+      "internalType": "uint8",
+      "name": "top",
+      "type": "uint8"
+     },
+     {
+      "internalType": "uint8",
+      "name": "bottom",
+      "type": "uint8"
+     },
+     {
       "internalType": "address[]",
       "name": "players",
       "type": "address[]"
@@ -783,6 +818,11 @@
      {
       "internalType": "uint8[]",
       "name": "lives",
+      "type": "uint8[]"
+     },
+     {
+      "internalType": "uint8[]",
+      "name": "places",
       "type": "uint8[]"
      }
     ],

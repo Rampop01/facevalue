@@ -1470,3 +1470,18 @@ nav > a:hover {
 .game.watching .stage-wrap {
   height: clamp(340px, calc(100vh - 120px), 760px);
 }
+
+.finished-panel h3 {
+  margin: 0 0 4px;
+  font-size: 1.25rem;
+}
+.finished-panel p {
+  margin: 0;
+}
+.reveal-p .medal {
+  font-size: 1.6rem;
+  height: 1.8rem;
+}
+.reveal-p.gold span:not(.medal):not(.note-chip) {
+  color: var(--yellow);
+}

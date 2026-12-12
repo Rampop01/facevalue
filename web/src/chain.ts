@@ -50,6 +50,7 @@ export type TableView = {
   hand: number[];
   players: string[];
   lives: number[];
+  places: number[]; // 0 = still playing
 };
 
 export async function getTable(id: number): Promise<TableView> {
@@ -67,6 +68,7 @@ export async function getTable(id: number): Promise<TableView> {
     hand: t.hand.map(Number),
     players: [...t.players],
     lives: t.lives.map(Number),
+    places: t.places.map(Number),
   };
 }
 

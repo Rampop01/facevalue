@@ -5,11 +5,12 @@
 Each player writes a number from 1 to 50 and sticks it on the forehead of the player to their left. On your turn you
 play one of three question cards about your own number — *"Is mine over 20?"*, *"Is mine bigger than Ada's?"*,
 *"Is it even?"* — and the chain answers YES or NO for the whole table. When you think you know it, guess. Right: you
-win. Wrong: you lose a ❤️ and learn "higher" or "lower". First to read their own forehead wins.
+take the next place (🥇, then 🥈, 🥉…) and leave the stage while the rest play on. Wrong: you lose a ❤️ and learn
+"higher" or "lower"; lose all three and you take the last free place. Ratings move by finishing order.
 
 Built for the Zama Developer Program, Season 5 — Confidential Gaming. Runs on Sepolia with the Zama Protocol (FHEVM).
 
-- Contract (Sepolia): [`0xeAA40c50C132E0EcAf09fbBfc3672bdD438ABA97`](https://sepolia.etherscan.io/address/0xeAA40c50C132E0EcAf09fbBfc3672bdD438ABA97)
+- Contract (Sepolia): [`0x068812BCd5B690b29e25e2807f0b4D90f5C579C1`](https://sepolia.etherscan.io/address/0x068812BCd5B690b29e25e2807f0b4D90f5C579C1)
 
 ## Why it needs FHE
 
@@ -75,8 +76,8 @@ cd bot && npm install && npm start           # serves web/dist + runs the house 
 `web/.env`:
 
 ```
-VITE_CONTRACT=0xeAA40c50C132E0EcAf09fbBfc3672bdD438ABA97
-VITE_DEPLOY_BLOCK=12321219
+VITE_CONTRACT=0x068812BCd5B690b29e25e2807f0b4D90f5C579C1
+VITE_DEPLOY_BLOCK=12321557
 VITE_BOTS=<Sisi>,<Miemie>,<Bobo>
 ```
 

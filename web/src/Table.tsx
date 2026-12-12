@@ -8,6 +8,9 @@ import Stage, { type Mood, type StageCard, type StagePlayer } from "./Stage";
 import { Avatar, Confetti, Dots, Name, type Toast } from "./ui";
 import { botSay, lines, say, sfx } from "./sfx";
 
+export const MEDAL: Record<number, string> = { 1: "🥇", 2: "🥈", 3: "🥉", 4: "🏅", 5: "🫠" };
+export const ordinal = (n: number) => (n === 1 ? "1st" : n === 2 ? "2nd" : n === 3 ? "3rd" : `${n}th`);
+
 type Props = { id: number; session: Session | null; connect: () => void; setToast: (t: Toast) => void };
 
 export default function TableScreen({ id, session, connect, setToast }: Props) {
@@ -137,11 +140,11 @@ export default function TableScreen({ id, session, connect, setToast }: Props) {
   }, [pendingKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // when someone is out or the game is over, their number becomes public: show it (including mine)
-  const revealKey = `${t?.status}:${t?.lives.join(",")}`;
+  const revealKey = `${t?.status}:${t?.lives.join(",")}:${t?.places.join(",")}`;
   const [revealed, setRevealed] = useState<Record<number, number>>({});
   useEffect(() => {
     if (!t) return;
-    const seats = t.players.map((_, s) => s).filter((s) => (t.status === Status.Done || t.lives[s] === 0) && revealed[s] === undefined);
+    const seats = t.players.map((_, s) => s).filter((s) => (t.status === Status.Done || t.lives[s] === 0 || t.places[s] > 0) && revealed[s] === undefined);
     if (!seats.length) return;
     let stop = false;
     (async () => {
@@ -266,7 +269,12 @@ export default function TableScreen({ id, session, connect, setToast }: Props) {
               sfx.victory();
               setMood(q.seat, "win");
               others.forEach((s) => setMood(s, "shock"));
-              say(lines.right(q.seat === seat ? "You" : nameOf(q.seat)));
+              // places from the top go to right guesses, in order
+              const place = full.filter((x) => x.kind === CARD.GUESS && x.yes && x.i <= q.i).length;
+              const active = t.players.filter((_, s) => t.lives[s] > 0 && !t.places[s] && s !== q.seat).length;
+              const more = active >= 2;
+              if (t.players.length > 2) say(lines.place(q.seat === seat ? "You" : nameOf(q.seat), place, more));
+              else say(lines.right(q.seat === seat ? "You" : nameOf(q.seat)));
             } else {
               sfx.buzz();
               setMood(q.seat, "shock");
@@ -297,7 +305,7 @@ export default function TableScreen({ id, session, connect, setToast }: Props) {
     if (!t || !session || seat < 0 || busy) return;
     const stalled = now - t.lastAction;
     const last = full[full.length - 1];
-    if (t.status === Status.Checking && last && (last.seat === seat || stalled > 8)) {
+    if (t.status === Status.Checking && last && last.kind === CARD.GUESS && (last.seat === seat || stalled > 8)) {
       const k = `settle:${last.i}`;
       if (helping.current === k) return;
       helping.current = k;
@@ -432,6 +440,8 @@ export default function TableScreen({ id, session, connect, setToast }: Props) {
       note: !stuck ? "" : shown !== undefined ? String(shown) : mine || seat < 0 ? "?" : "…",
       me: mine && shown === undefined,
       lives: t.lives[s],
+      place: n > 2 ? t.places[s] || undefined : undefined,
+      crown: t.status === Status.Done && same(p, t.winner),
       maxLives: START_LIVES,
       mood: moods[s]?.mood ?? "idle",
       moodKey: moods[s]?.key,
@@ -493,6 +503,20 @@ export default function TableScreen({ id, session, connect, setToast }: Props) {
       <div className="hud">
         {t.status === Status.Sticking && playing && !iStuck && <StickPanel target={nameOf(target)} busy={busy} onStick={stick} onPick={preEncrypt} />}
         {myTurn && <TurnPanel t={t} seat={seat} nums={known} cands={myCands} nameOf={nameOf} busy={busy} onAsk={ask} onGuess={guess} />}
+        {playing && t.places[seat] > 0 && t.lives[seat] > 0 && t.status !== Status.Done && (
+          <div className="panel finished-panel">
+            <h3>
+              {MEDAL[t.places[seat]]} You read your forehead — {ordinal(t.places[seat])} place!
+            </h3>
+            <p className="dim">The others are still playing for the next places. Watch them squirm, and throw some reactions 👉</p>
+          </div>
+        )}
+        {playing && t.lives[seat] === 0 && t.status !== Status.Done && (
+          <div className="panel finished-panel">
+            <h3>💀 You're out — {ordinal(t.places[seat])} place.</h3>
+            <p className="dim">Your forehead said {revealed[seat] ?? "…"}. Stick around and laugh at the others.</p>
+          </div>
+        )}
         {!playing && t.status !== Status.Done && (
           <div className="panel">
             <p>You're watching. Everyone's numbers are hidden from you — you're not at this table.</p>
@@ -848,6 +872,7 @@ function EndOverlay({ t, me, session, revealed, seat, names, setToast }: { t: Ta
   };
   if (!show) return null;
   const mineWas = revealed[seat];
+  const ranked = t.players.length > 2; // a 1v1 just has a winner
   const tweet = won
     ? `I just won Face Value 🤔🟨 — everyone can see the number on your forehead except you. Encrypted on-chain with @zama_fhe, so nobody can cheat. Come stick a number on me:`
     : `My friends stuck ${mineWas ?? "a number"} on my forehead and I never figured it out 😭 Face Value, a party game encrypted with @zama_fhe:`;
@@ -855,15 +880,19 @@ function EndOverlay({ t, me, session, revealed, seat, names, setToast }: { t: Ta
     <div className="end-overlay">
       <Confetti on={won} />
       <div className="panel end">
-        <h1 className={won ? "victory" : ""}>{won ? "YOU WIN!" : `${wName} wins!`}</h1>
+        <h1 className={won ? "victory" : ""}>{won ? "YOU WIN!" : ranked && seat >= 0 && t.places[seat] ? `You came ${ordinal(t.places[seat])}` : `${wName} wins!`}</h1>
         {mineWas !== undefined && (
           <p className="reveal-line">
             Your forehead said <span className="note-chip">{mineWas}</span>
           </p>
         )}
         <div className="reveal-row">
-          {t.players.map((p, s) => (
-            <div key={p} className="reveal-p">
+          {t.players
+            .map((p, s) => ({ p, s }))
+            .sort((a, b) => (t.places[a.s] || 99) - (t.places[b.s] || 99))
+            .map(({ p, s }) => (
+            <div key={p} className={`reveal-p ${t.places[s] === 1 ? "gold" : ""}`}>
+              <span className="medal">{ranked ? (MEDAL[t.places[s]] ?? "") : t.places[s] === 1 ? "👑" : ""}</span>
               <Avatar addr={p} size={40} />
               <span>{s === seat ? "You" : names[s] || short(p)}</span>
               <span className="note-chip small">{revealed[s] ?? "…"}</span>

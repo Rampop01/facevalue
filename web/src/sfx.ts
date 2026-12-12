@@ -264,6 +264,8 @@ export const lines = {
   right: (who: string) => pick([`${who} got it!`, `Correct! ${who} knows their face value!`]),
   wrong: (who: string, up: boolean) => `Wrong! ${who}, it's ${up ? "higher" : "lower"}.`,
   out: (who: string) => `${who} is out!`,
+  place: (who: string, place: number, more: boolean) =>
+    `${who} ${who === "You" ? "take" : "takes"} ${["", "first", "second", "third", "fourth", "fifth"][place]} place!` + (more ? pick([" The rest of you, keep going!", " The game goes on.", " Who's next?"]) : ""),
   win: (who: string) => pick([`${who} wins Face Value!`, `${who} read their own forehead!`]),
   you: () => pick(["Your turn.", "You're up.", "Your turn. Ask away."]),
 };

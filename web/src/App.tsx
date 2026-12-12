@@ -396,8 +396,8 @@ function HowItWorks() {
           <span className="step-n">5</span>
           <h3>Guess when you're sure</h3>
           <p>
-            Guess right and <b>you win</b>. Guess wrong and you lose a ❤️ — but you learn <b>higher</b> or <b>lower</b>. Lose all 3
-            and you're out (and everyone laughs at your number).
+            Guess right and you take <b>🥇 1st place</b> — the others play on for 🥈 and 🥉. Guess wrong and you lose a ❤️, but
+            you learn <b>higher</b> or <b>lower</b>. Lose all 3 and you're out (and everyone laughs at your number).
           </p>
         </div>
       </div>
