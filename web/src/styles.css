@@ -1355,3 +1355,118 @@ nav > a:hover {
     animation-iteration-count: 1 !important;
   }
 }
+
+/* ───────── one screen, no scrolling: the stage shrinks to leave room for your controls ───────── */
+.game {
+  padding-bottom: 10px;
+}
+.stage-wrap {
+  height: clamp(300px, calc(100vh - 440px), 620px);
+  min-height: 0;
+}
+.hud {
+  margin-top: 12px;
+  gap: 12px;
+}
+.hud .panel {
+  padding: 14px 16px;
+}
+.hud > .stick-panel {
+  grid-column: 1 / -1;
+}
+.stick-panel h3 {
+  margin: 0 0 4px;
+}
+.stick-panel p {
+  margin: 0;
+}
+.stick-panel .actions {
+  margin: 8px 0 0;
+}
+/* the number pad spreads across the panel: 2 rows on a wide screen */
+.num-grid {
+  grid-template-columns: repeat(auto-fill, minmax(42px, 1fr));
+  gap: 6px;
+  margin: 10px 0;
+}
+.num {
+  aspect-ratio: auto;
+  height: 42px;
+}
+.hud > .notebook {
+  max-height: 340px;
+  overflow: auto;
+}
+.mode-tabs {
+  margin-bottom: 10px;
+}
+.mode-tabs button {
+  padding: 8px;
+}
+.qcard {
+  width: 132px;
+  min-height: 118px;
+  padding: 10px 8px;
+  gap: 4px;
+}
+.qcard .qicon {
+  font-size: 1.8rem;
+}
+.arg-pick {
+  margin-top: 14px;
+}
+.turn-panel > .btn {
+  margin-top: 12px;
+}
+.turn-panel .num-grid {
+  grid-template-columns: repeat(auto-fill, minmax(36px, 1fr));
+}
+.turn-panel .num {
+  height: 36px;
+}
+@media (max-width: 820px) {
+  .stage-wrap {
+    height: 46vh;
+  }
+  .hud > .notebook {
+    max-height: none;
+  }
+}
+
+/* what's happening right now, on the stage where you're looking */
+.busy-pill {
+  position: absolute;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 16px;
+  border-radius: 999px;
+  background: rgba(255, 79, 216, 0.92);
+  color: #fff;
+  font-weight: 900;
+  white-space: nowrap;
+  box-shadow: 0 10px 30px rgba(255, 79, 216, 0.4);
+  animation: pop 0.35s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+.spinner {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #fff;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* nothing to do right now: let the show fill the screen (the notebook sits below) */
+.game.watching .stage-wrap {
+  height: clamp(340px, calc(100vh - 120px), 760px);
+}

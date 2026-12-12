@@ -27,6 +27,9 @@ export default function TableScreen({ id, session, connect, setToast }: Props) {
   const seenReact = useRef(new Set<string>());
   const prev = useRef<{ t: TableView | null; qs: number; answered: Set<number>; boot: boolean }>({ t: null, qs: 0, answered: new Set(), boot: true });
   const helping = useRef("");
+  const pre = useRef<{ v: number; p: Promise<{ handle: string; proof: string }> } | null>(null);
+  const localStick = useRef(-1); // seat I just slapped a note on (before the chain confirms)
+  const [myNote, setMyNote] = useState<{ seat: number; v: number } | null>(null);
 
   const seat = t ? t.players.findIndex((p) => same(p, me)) : -1;
   const playing = seat >= 0;
@@ -206,6 +209,7 @@ export default function TableScreen({ id, session, connect, setToast }: Props) {
       // new notes on foreheads
       for (let s = 0; s < t.players.length; s++) {
         if (t.stuck & (1 << s) && !(was.stuck & (1 << s))) {
+          if (s === localStick.current) continue; // already slapped on locally
           setSlaps((x) => ({ ...x, [s]: Date.now() }));
           setTimeout(() => sfx.slap(), 250);
           setMood(s, s === seat ? "shock" : "laugh");
@@ -335,14 +339,36 @@ export default function TableScreen({ id, session, connect, setToast }: Props) {
   const join = () => run("Taking a seat…", async () => void (await (await session!.game.joinTable(id, { gasLimit: GAS.join })).wait()));
   const start = () => run("Handing out sticky notes…", async () => void (await (await session!.game.start(id, { gasLimit: GAS.start })).wait()));
   const invite = (a: string) => run("Calling a house player…", async () => void (await (await session!.game.invite(id, a, { gasLimit: GAS.invite })).wait()));
-  const stick = (v: number) =>
-    run("Encrypting your number…", async () => {
-      const enc = await encrypt8(session!.key.address, v);
-      setBusy("Slapping it on…");
-      await (await session!.game.stick(id, enc.handle, enc.proof, { gasLimit: GAS.stick })).wait();
+  // encrypt as soon as a number is tapped, so it's usually ready by the time "slap" is pressed
+  const preEncrypt = (v: number) => {
+    if (!session || pre.current?.v === v) return;
+    const p = encrypt8(session.key.address, v);
+    p.catch(() => (pre.current = null));
+    pre.current = { v, p };
+  };
+  const stick = (v: number) => {
+    if (!t || seat < 0) return;
+    const target = (seat + 1) % t.players.length;
+    // slap it on right away; the chain catches up in the background
+    localStick.current = target;
+    setMyNote({ seat: target, v });
+    setSlaps((x) => ({ ...x, [target]: Date.now() }));
+    setTimeout(() => sfx.slap(), 250);
+    setMood(target, "shock");
+    return run("🔐 Locking your number (encrypting in your browser)…", async () => {
+      try {
+        const enc = await (pre.current?.v === v ? pre.current.p : encrypt8(session!.key.address, v));
+        setBusy("📮 Sending the locked number to the chain…");
+        await (await session!.game.stick(id, enc.handle, enc.proof, { gasLimit: GAS.stick })).wait();
+      } catch (e) {
+        localStick.current = -1;
+        setMyNote(null);
+        throw e;
+      }
     });
+  };
   const ask = (slot: number, arg: number) =>
-    run("Asking…", async () => {
+    run("🎤 Asking the chain…", async () => {
       sfx.card();
       // a lagging node can show an old hand for a moment: make sure the card is really the one on screen
       const fresh = await getTable(id);
@@ -350,7 +376,7 @@ export default function TableScreen({ id, session, connect, setToast }: Props) {
       await (await session!.game.ask(id, slot, arg, { gasLimit: GAS.ask })).wait();
     });
   const guess = (g: number) =>
-    run("Locking in your guess…", async () => {
+    run("🎯 Locking in your guess…", async () => {
       await (await session!.game.guess(id, g, { gasLimit: GAS.guess })).wait();
     });
   const react = (k: number) => {
@@ -394,8 +420,9 @@ export default function TableScreen({ id, session, connect, setToast }: Props) {
   const stagePlayers: StagePlayer[] = t.players.map((p, s) => {
     const b = botOf(p);
     const mine = s === seat;
-    const stuck = !!(t.stuck & (1 << s));
-    const shown = revealed[s] ?? (mine ? undefined : nums[s]);
+    const local = t.status === Status.Sticking && myNote?.seat === s;
+    const stuck = !!(t.stuck & (1 << s)) || local;
+    const shown = revealed[s] ?? (s === seat ? undefined : (nums[s] ?? (local ? myNote!.v : undefined)));
     return {
       key: p,
       name: names[s] || short(p),
@@ -420,22 +447,35 @@ export default function TableScreen({ id, session, connect, setToast }: Props) {
   const myTurn = playing && t.status === Status.Playing && t.turn === seat;
   const timeLeft = Math.max(0, Math.ceil(t.lastAction + (t.status === Status.Sticking ? STICK_TIMEOUT : TURN_TIMEOUT) - now));
   const target = playing ? (seat + 1) % n : -1;
-  const iStuck = playing && !!(t.stuck & (1 << target));
+  const iStuck = playing && (!!(t.stuck & (1 << target)) || myNote?.seat === target);
   const focus = t.status === Status.Sticking ? (playing && !iStuck ? target : null) : t.status === Status.Done ? t.players.findIndex((x) => same(x, t.winner)) : t.turn;
 
   let banner = "";
   if (t.status === Status.Sticking) banner = !playing ? "Everyone is sticking secret numbers on each other…" : iStuck ? "Waiting for the others to stick their numbers…" : `Stick a secret number on ${nameOf(target)}'s forehead 😈`;
-  else if (t.status === Status.Playing) banner = myTurn ? "Your turn! Play a card — or guess your number" : `${nameOf(t.turn)} is thinking…`;
+  else if (t.status === Status.Playing) {
+    const pending = last && last.kind !== CARD.GUESS && last.yes === undefined;
+    banner = pending
+      ? `🔐 The chain is checking ${last.seat === seat ? "your" : nameOf(last.seat) + "'s"} locked number…`
+      : myTurn
+        ? "Your turn! Play a card — or guess your number"
+        : `${nameOf(t.turn)} is thinking…`;
+  }
   else if (t.status === Status.Checking) banner = "🥁 Checking the guess on the encrypted number…";
 
   return (
-    <main className="game">
+    <main className={`game ${(t.status === Status.Sticking && playing && !iStuck) || myTurn ? "has-panel" : "watching"}`}>
       <div className="stage-wrap">
         <Stage players={stagePlayers} focus={focus ?? null} card={t.status === Status.Sticking ? null : card} />
         {banner && (
           <div className={`banner ${myTurn ? "mine" : ""}`}>
             {banner}
             {(t.status === Status.Playing || t.status === Status.Sticking) && <span className={`clock ${timeLeft < 20 ? "low" : ""}`}>⏱ {timeLeft}s</span>}
+          </div>
+        )}
+        {busy && (
+          <div className="busy-pill">
+            <span className="spinner" />
+            {busy}
           </div>
         )}
         {playing && t.status !== Status.Done && (
@@ -451,7 +491,7 @@ export default function TableScreen({ id, session, connect, setToast }: Props) {
       </div>
 
       <div className="hud">
-        {t.status === Status.Sticking && playing && !iStuck && <StickPanel target={nameOf(target)} busy={busy} onStick={stick} />}
+        {t.status === Status.Sticking && playing && !iStuck && <StickPanel target={nameOf(target)} busy={busy} onStick={stick} onPick={preEncrypt} />}
         {myTurn && <TurnPanel t={t} seat={seat} nums={known} cands={myCands} nameOf={nameOf} busy={busy} onAsk={ask} onGuess={guess} />}
         {!playing && t.status !== Status.Done && (
           <div className="panel">
@@ -468,7 +508,6 @@ export default function TableScreen({ id, session, connect, setToast }: Props) {
             ⏰ {nameOf(t.turn)} is asleep — skip them (they lose a ❤️)
           </button>
         )}
-        {busy && <p className="busy">{busy}</p>}
         {playing && t.status >= Status.Playing && <Notebook seat={seat} t={t} qs={full} cands={myCands} nums={known} nameOf={nameOf} revealedMine={revealed[seat]} />}
         {!playing && t.status >= Status.Playing && <Feed qs={full} nameOf={nameOf} />}
       </div>
@@ -554,8 +593,12 @@ function Lobby(props: { t: TableView; me: string; session: Session | null; busy:
 
 // ───────────────────────── sticking a number on your neighbour ─────────────────────────
 
-function StickPanel({ target, busy, onStick }: { target: string; busy: string; onStick: (v: number) => void }) {
-  const [v, setV] = useState<number | null>(null);
+function StickPanel({ target, busy, onStick, onPick }: { target: string; busy: string; onStick: (v: number) => void; onPick: (v: number) => void }) {
+  const [v, set] = useState<number | null>(null);
+  const setV = (k: number) => {
+    set(k);
+    onPick(k);
+  };
   const funny = [1, 7, 13, 21, 42, 50];
   return (
     <div className="panel stick-panel">
@@ -577,7 +620,7 @@ function StickPanel({ target, busy, onStick }: { target: string; busy: string; o
           🎲 Random
         </button>
         <button className="btn big" disabled={!v || !!busy} onClick={() => v && onStick(v)}>
-          {v ? `👋 Slap ${v} on their forehead` : "Pick a number"}
+          {busy ? busy : v ? `👋 Slap ${v} on their forehead` : "Pick a number"}
         </button>
       </div>
     </div>
@@ -670,7 +713,7 @@ function TurnPanel(props: {
             </div>
           )}
           <button className="btn big" disabled={slot === null || arg === null || !!busy} onClick={() => slot !== null && arg !== null && onAsk(slot, arg)}>
-            {preview ? `🎤 "${preview}"` : "Pick a card"}
+            {busy ? busy : preview ? `🎤 "${preview}"` : "Pick a card"}
           </button>
         </>
       ) : (
@@ -687,7 +730,7 @@ function TurnPanel(props: {
             ))}
           </div>
           <button className="btn big danger" disabled={!g || !!busy} onClick={() => g && onGuess(g)}>
-            {g ? `🎯 My number is ${g}!` : "Pick your guess"}
+            {busy ? busy : g ? `🎯 My number is ${g}!` : "Pick your guess"}
           </button>
         </>
       )}
