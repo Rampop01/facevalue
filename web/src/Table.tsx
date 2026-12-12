@@ -138,7 +138,7 @@ export default function TableScreen({ id, session, connect, setToast }: Props) {
           if (!stop) setAns((a) => ({ ...a, ...r.values }));
           return;
         } catch {
-          await new Promise((r) => setTimeout(r, Math.min(1500 + k * 500, 6000)));
+          await new Promise((r) => setTimeout(r, Math.min(1200 + k * 300, 3000)));
         }
       }
     };
@@ -186,6 +186,17 @@ export default function TableScreen({ id, session, connect, setToast }: Props) {
   );
   const known = useMemo(() => ({ ...nums, ...revealed }), [nums, revealed]);
   const myCands = useMemo(() => (seat >= 0 ? candidates(seat, full, known) : ALL), [seat, full, known]);
+
+  // on my turn, someone else's answered question leaves the stage after a moment, so the stage is mine
+  const [cleared, setCleared] = useState(-1);
+  const lastQ = full[full.length - 1];
+  const toClear =
+    t && seat >= 0 && t.status === Status.Playing && t.turn === seat && lastQ && lastQ.seat !== seat && lastQ.kind !== CARD.GUESS && lastQ.yes !== undefined ? lastQ.i : -1;
+  useEffect(() => {
+    if (toClear < 0) return;
+    const h = setTimeout(() => setCleared(toClear), 3500);
+    return () => clearTimeout(h);
+  }, [toClear]);
 
   const setMood = (s: number, mood: Mood) => setMoods((m) => ({ ...m, [s]: { mood, key: Date.now() + Math.random() } }));
   const bubble = (s: number, text: string, ms = 3500) => {
@@ -473,10 +484,12 @@ export default function TableScreen({ id, session, connect, setToast }: Props) {
   if (t.status === Status.Sticking) banner = !playing ? "Everyone is sticking secret numbers on each other…" : iStuck ? "Waiting for the others to stick their numbers…" : `Stick a secret number on ${nameOf(target)}'s forehead 😈`;
   else if (t.status === Status.Playing) {
     const pending = last && last.kind !== CARD.GUESS && last.yes === undefined;
-    banner = pending
-      ? `🔐 The chain is checking ${last.seat === seat ? "your" : nameOf(last.seat) + "'s"} locked number…`
-      : myTurn
-        ? "Your turn! Play a card — or guess your number"
+    banner = myTurn
+      ? pending
+        ? `Your turn! (${nameOf(last.seat)}'s answer is still unlocking…)`
+        : "Your turn! Play a card — or guess your number"
+      : pending
+        ? `🔐 The chain is checking ${last.seat === seat ? "your" : nameOf(last.seat) + "'s"} locked number…`
         : `${nameOf(t.turn)} is thinking…`;
   }
   else if (t.status === Status.Checking) banner = "🥁 Checking the guess on the encrypted number…";
@@ -485,16 +498,16 @@ export default function TableScreen({ id, session, connect, setToast }: Props) {
       ? "Stick it"
       : t.status === Status.Checking
         ? "The guess"
-        : banner.startsWith("🔐")
-          ? "FHE check"
-          : myTurn
-            ? "Your turn"
+        : myTurn
+          ? "Your turn"
+          : banner.startsWith("🔐")
+            ? "FHE check"
             : "On air";
 
   return (
     <main className={`game ${(t.status === Status.Sticking && playing && !iStuck) || myTurn ? "has-panel" : "watching"}`}>
       <div className="stage-wrap">
-        <Stage players={stagePlayers} focus={focus ?? null} card={t.status === Status.Sticking ? null : card} />
+        <Stage players={stagePlayers} focus={focus ?? null} card={t.status === Status.Sticking || (toClear >= 0 && cleared === toClear) ? null : card} />
         <span className="onair">
           <i /> LIVE
         </span>
