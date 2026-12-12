@@ -143,7 +143,7 @@ export default function App() {
         <nav>
           <a href="#/play">🎲 Play</a>
           <a href="#/board">🏆 Leaderboard</a>
-          <a href="#/" onClick={() => setTimeout(() => document.getElementById("how")?.scrollIntoView({ behavior: "smooth" }), 60)}>📖 How to play</a>
+          <a href="#/" onClick={() => setTimeout(() => jumpTo("how"), 60)}>📖 How to play</a>
           <SoundToggles />
           {!me ? (
             <button className="btn small" onClick={connect}>
@@ -250,166 +250,254 @@ function SignIn(props: { me: string; signer: ethers.Signer; profile: Profile | n
 
 // ───────────────────────── home ─────────────────────────
 
+const jumpTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
+
+const TICKER = [
+  "🐑 Miemie: “Is mine bigger than Bobo's?” — NO",
+  "🧢 Bobo guesses 3 — WRONG, it's HIGHER ⬆",
+  "🌸 Sisi: “Is mine in the 3-times table?” — YES",
+  "🙂 You: “Is my number over 20?” — YES",
+  "🧢 Bobo loses a ❤️ — the whole stage laughs",
+  "🌸 Sisi guesses 27 — CORRECT 🥇",
+  "🐑 Miemie: “Does mine end in 7?” — NO",
+];
+
 function Landing() {
   return (
     <main className="home">
-      <section className="hero">
-        <p className="kicker">a party game · encrypted with Zama FHE</p>
-        <h1 className="title3d">
-          <span className="note-title">FACE</span> <span className="note-title pink">VALUE</span>
-        </h1>
-        <p className="tag">
-          Your friends stick a secret number on your forehead. <b>Everyone can see it — except you.</b> Ask questions. Guess it first.
-        </p>
-        <HeroScene />
-        <div className="actions">
-          <a className="btn big" href="#/play">
-            ▶ Play now
-          </a>
-          <button className="btn big ghost" onClick={() => document.getElementById("how")?.scrollIntoView({ behavior: "smooth" })}>
-            How it works ↓
-          </button>
+      <section className="tv">
+        <div className="tv-screen">
+          <HeroScene />
+          <span className="onair">
+            <i /> LIVE
+          </span>
+          <span className="tv-channel">FHE · Sepolia</span>
+        </div>
+        <div className="lower-third">
+          <div className="lt-text">
+            <span className="lt-tag">Tonight's game</span>
+            <h1>
+              Everyone can see your number. <em>Except you.</em>
+            </h1>
+            <p>Your friends stick a secret number on your forehead. Ask questions. Guess it first.</p>
+          </div>
+          <div className="lt-actions">
+            <a className="btn big" href="#/play">
+              ▶ Take a seat
+            </a>
+            <button className="btn big ghost" onClick={() => jumpTo("how")}>
+              How to play ↓
+            </button>
+          </div>
+        </div>
+        <div className="ticker" aria-hidden>
+          <div className="ticker-track">
+            {[...TICKER, ...TICKER].map((t, i) => (
+              <span key={i}>{t}</span>
+            ))}
+          </div>
         </div>
       </section>
 
-      <HowItWorks />
+      <WhoSeesWhat />
+      <Rules />
+      <Deck />
+      <Contestants />
 
-      <section className="final-cta">
-        <h2>Who's sticking a number on you?</h2>
-        <p className="dim">A game takes about 5 minutes. The house players are always on stage.</p>
-        <a className="btn big" href="#/play">
-          ▶ Play now
-        </a>
+      <section className="ticket-wrap">
+        <div className="ticket">
+          <div className="ticket-main">
+            <span className="ticket-kicker">Admit one</span>
+            <h2>Who's sticking a number on you?</h2>
+            <p>You vs Sisi 🌸 · about 5 minutes · the house players are always on stage</p>
+          </div>
+          <div className="ticket-stub">
+            <a className="btn big" href="#/play">
+              ▶ Play now
+            </a>
+          </div>
+        </div>
       </section>
     </main>
   );
 }
 
-function Note({ n, pink, small }: { n: string | number; pink?: boolean; small?: boolean }) {
-  return <span className={`sticky ${pink ? "pink" : ""} ${small ? "small" : ""}`}>{n}</span>;
+const SEATS = [
+  { name: "You", face: "🙂", n: 42 },
+  { name: "Sisi", face: "🌸", n: 27 },
+  { name: "Miemie", face: "🐑", n: 8 },
+  { name: "Bobo", face: "🧢", n: 50 },
+];
+
+/** Sit in any seat: you see every forehead but your own. That's the contract's ACL. */
+function WhoSeesWhat() {
+  const [seat, setSeat] = useState(0);
+  const [auto, setAuto] = useState(true);
+  useEffect(() => {
+    if (!auto) return;
+    const t = setInterval(() => setSeat((s) => (s + 1) % SEATS.length), 2600);
+    return () => clearInterval(t);
+  }, [auto]);
+  const me = SEATS[seat];
+  const others = SEATS.filter((_, i) => i !== seat);
+  return (
+    <section className="wsw">
+      <div className="wsw-head">
+        <h2 className="sec-title">Who sees what?</h2>
+        <p className="dim">Sit in any seat. Watch which numbers you can read.</p>
+      </div>
+      <div className="wsw-seats" role="tablist">
+        {SEATS.map((s, i) => (
+          <button
+            key={s.name}
+            role="tab"
+            aria-selected={i === seat}
+            className={`wsw-seat ${i === seat ? "on" : ""}`}
+            onClick={() => {
+              setAuto(false);
+              setSeat(i);
+            }}
+          >
+            <span key={`${seat}-${i}`} className={`sticky ${i === seat ? "pink locked" : ""}`}>
+              {i === seat ? "?" : s.n}
+            </span>
+            <span className="face">{s.face}</span>
+            <b>{s.name}</b>
+            {i === seat && <span className="wsw-you">👀 sitting here</span>}
+          </button>
+        ))}
+      </div>
+      <div className="wsw-explain">
+        <p className="wsw-line">
+          Sitting as <b>{me.name}</b>, you can read {others.map((o, i) => (
+            <span key={o.name}>
+              {i ? (i === others.length - 1 ? " and " : ", ") : ""}
+              {o.name === "You" ? "your friend's" : `${o.name}'s`} <b className="num">{o.n}</b>
+            </span>
+          ))}
+          . The note on {me.name === "You" ? "your" : `${me.name}'s`} own head? <b className="lock">🔒 locked</b>.
+        </p>
+        <pre className="acl">
+          <span className="c">// the note on {me.name}'s forehead</span>
+          {"\n"}
+          {SEATS.map((s, i) =>
+            i === seat ? (
+              <span key={s.name} className="deny">
+                {`FHE.allow(note, ${s.name.toLowerCase()});`.padEnd(30)} ✗ never{"\n"}
+              </span>
+            ) : (
+              <span key={s.name} className="ok">
+                {`FHE.allow(note, ${s.name.toLowerCase()});`.padEnd(30)} ✓{"\n"}
+              </span>
+            ),
+          )}
+        </pre>
+        <p className="dim small">
+          Numbers are encrypted in the browser of whoever writes them. The Zama contract grants read access to everyone at the
+          table except the wearer, so no server, no dealer and no website ever holds them. Every number is revealed at the end,
+          so anyone can check every answer was honest.
+        </p>
+      </div>
+    </section>
+  );
 }
 
-/** The rules, like you're five. */
-function HowItWorks() {
+/** The rules fit on three sticky notes. */
+function Rules() {
   return (
-    <section id="how" className="how-it-works">
-      <h2 className="section-title">How it works</h2>
-      <p className="section-sub">Five steps. You're playing Sisi 🌸 and Miemie 🐑.</p>
+    <section id="how" className="rules">
+      <h2 className="sec-title">The rules fit on three sticky notes</h2>
+      <div className="corkboard">
+        <article className="rule-note yellow">
+          <span className="pin" />
+          <span className="rule-n">1</span>
+          <h3>They stick it</h3>
+          <p>Everyone secretly writes a number from 1 to 50 and slaps it on the next player's forehead.</p>
+        </article>
+        <article className="rule-note pink">
+          <span className="pin" />
+          <span className="rule-n">2</span>
+          <h3>You ask</h3>
+          <p>
+            Each turn you get 3 random question cards. The chain answers <b>YES</b> or <b>NO</b> on the locked number. Listen to
+            everyone's answers. They're clues about yours too.
+          </p>
+        </article>
+        <article className="rule-note blue">
+          <span className="pin" />
+          <span className="rule-n">3</span>
+          <h3>You guess</h3>
+          <p>
+            Right? You win. Wrong? Lose a ❤️ and hear <b>higher</b> or <b>lower</b>. Three misses and you're out. With friends, the
+            rest play on for 2nd and 3rd.
+          </p>
+        </article>
+      </div>
+    </section>
+  );
+}
 
-      <div className="step">
-        <div className="step-visual">
-          <div className="heads">
-            <div className="head-demo">
-              <Note n={27} />
-              <span className="face">🌸</span>
-              <small>Sisi</small>
+const DECK: { kind: number | "guess"; q: string }[] = [
+  { kind: 0, q: "Is mine over 25?" },
+  { kind: 1, q: "Is mine bigger than Sisi's?" },
+  { kind: 2, q: "Is mine within 5 of Bobo's?" },
+  { kind: 3, q: "Is mine 21–30?" },
+  { kind: 4, q: "Is mine even?" },
+  { kind: 5, q: "Does mine end in 7?" },
+  { kind: 6, q: "Is it in the 3-times table?" },
+  { kind: "guess", q: "Is it 42?! Miss = lose a ❤️" },
+];
+
+function Deck() {
+  return (
+    <section className="deck-sec">
+      <h2 className="sec-title">The deck</h2>
+      <p className="dim center">Seven questions and a guess. You only hold three at a time, so plan with what you've got.</p>
+      <div className="deck">
+        {DECK.map((d, i) => {
+          const info = d.kind === "guess" ? { title: "Guess!", icon: "🎯", color: "#e64980" } : CARD_INFO[d.kind];
+          const mid = (DECK.length - 1) / 2;
+          return (
+            <div key={i} className="deck-card" style={{ "--c": info.color, "--r": `${(i - mid) * 5}deg`, "--y": `${Math.abs(i - mid) ** 2 * 3}px` } as React.CSSProperties}>
+              <span className="qicon">{info.icon}</span>
+              <b>{info.title}</b>
+              <small>{d.q}</small>
             </div>
-            <div className="head-demo">
-              <Note n={8} />
-              <span className="face">🐑</span>
-              <small>Miemie</small>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+const CONTESTANTS = [
+  { name: "Sisi", emoji: "🌸", color: "#ff7eb6", line: "Cool, calm, too clever. Asks the perfect question and guesses only when she's sure.", brains: 0.95, patience: 0.85, quote: "I already know. I'm just being polite." },
+  { name: "Miemie", emoji: "🐑", color: "#9b8cff", line: "Fluffy and excited. Listens to everyone, then guesses way too early.", brains: 0.7, patience: 0.35, quote: "Is it 12? Is it 13?? Baaa!" },
+  { name: "Bobo", emoji: "🧢", color: "#ffb347", line: "Sticks wild numbers on people. Asks whatever. Swears he knew all along.", brains: 0.45, patience: 0.55, quote: "No cap, I knew it was 3." },
+];
+
+function Contestants() {
+  return (
+    <section className="contestants">
+      <h2 className="sec-title">Tonight's contestants</h2>
+      <p className="dim center">The house players are always on stage. Bring friends, or take them on.</p>
+      <div className="c-grid">
+        {CONTESTANTS.map((c) => (
+          <article key={c.name} className="c-card" style={{ "--c": c.color } as React.CSSProperties}>
+            <div className="c-face">{c.emoji}</div>
+            <h3>{c.name}</h3>
+            <p className="c-line">{c.line}</p>
+            <div className="c-stat">
+              <span>Brains</span>
+              <i style={{ width: `${c.brains * 100}%` }} />
             </div>
-            <div className="head-demo me">
-              <Note n="?" pink />
-              <span className="face">🙂</span>
-              <small>You</small>
+            <div className="c-stat">
+              <span>Patience</span>
+              <i style={{ width: `${c.patience * 100}%` }} />
             </div>
-          </div>
-        </div>
-        <div className="step-text">
-          <span className="step-n">1</span>
-          <h3>Everyone gets a number on their forehead</h3>
-          <p>
-            Each player secretly writes a number from <b>1 to 50</b> and sticks it on the next player's forehead. You can see
-            Sisi's <b>27</b> and Miemie's <b>8</b>. Your own? No idea. Everyone else can see it.
-          </p>
-        </div>
-      </div>
-
-      <div className="step">
-        <div className="step-visual">
-          <div className="hand demo">
-            {[0, 1, 4].map((k, i) => (
-              <span key={k} className="qcard" style={{ "--c": CARD_INFO[k].color, animationDelay: `${i * 120}ms` } as React.CSSProperties}>
-                <span className="qicon">{CARD_INFO[k].icon}</span>
-                <b>{CARD_INFO[k].title}</b>
-              </span>
-            ))}
-          </div>
-        </div>
-        <div className="step-text">
-          <span className="step-n">2</span>
-          <h3>On your turn, play a question card</h3>
-          <p>
-            You get <b>3 random cards</b>. Pick one: <i>"Is mine over 20?"</i>, <i>"Is mine bigger than Sisi's?"</i>,{" "}
-            <i>"Is mine even?"</i>… The cards change every turn, so you can't just ask the same thing.
-          </p>
-        </div>
-      </div>
-
-      <div className="step">
-        <div className="step-visual">
-          <div className="answer-demo">
-            <span className="q">"Is mine bigger than Sisi's (27)?"</span>
-            <span className="stamp-yes">YES!</span>
-            <span className="dim">so it's 28–50</span>
-          </div>
-        </div>
-        <div className="step-text">
-          <span className="step-n">3</span>
-          <h3>The chain answers YES or NO — without looking</h3>
-          <p>
-            Your number stays <b>encrypted</b> the whole game. The contract does the maths on the locked number and only says
-            YES or NO. Everyone nods or shakes their head. Your <b>notebook</b> crosses out the numbers it can't be.
-          </p>
-        </div>
-      </div>
-
-      <div className="step">
-        <div className="step-visual">
-          <div className="answer-demo">
-            <span className="q">🐑 "Is mine within 5 of yours?"</span>
-            <span className="stamp-no">NO!</span>
-            <span className="dim">👂 Miemie is 8 → yours isn't 3–13</span>
-          </div>
-        </div>
-        <div className="step-text">
-          <span className="step-n">4</span>
-          <h3>Listen to other people's questions</h3>
-          <p>
-            When Miemie asks <i>"Is mine within 5 of yours?"</i>, the answer is a clue about <b>your</b> number too — you can see
-            hers. Sneaky. The notebook catches these for you.
-          </p>
-        </div>
-      </div>
-
-      <div className="step">
-        <div className="step-visual">
-          <div className="lives-demo">
-            <Note n="42" pink /> <span className="stamp-yes">CORRECT!</span>
-          </div>
-          <div className="lives-demo">
-            <span className="hearts">❤️❤️❤️</span> <span className="arrow">→</span> <span className="hearts">❤️❤️🖤</span> <span className="dim">"higher!"</span>
-          </div>
-        </div>
-        <div className="step-text">
-          <span className="step-n">5</span>
-          <h3>Guess when you're sure</h3>
-          <p>
-            Guess right and you take <b>🥇 1st place</b> — the others play on for 🥈 and 🥉. Guess wrong and you lose a ❤️, but
-            you learn <b>higher</b> or <b>lower</b>. Lose all 3 and you're out (and everyone laughs at your number).
-          </p>
-        </div>
-      </div>
-
-      <div className="why">
-        <h3>🔒 Why nobody can cheat</h3>
-        <p>
-          Your friend's number is encrypted in their browser before it goes on-chain. The Zama contract gives every player at
-          the table permission to read it — <b>except you</b>. Questions are answered on the encrypted number, so the game
-          never sees it either: no server, no dealer, no peeking. When the game ends, every number is revealed so anyone can
-          check.
-        </p>
+            <q>{c.quote}</q>
+          </article>
+        ))}
       </div>
     </section>
   );
