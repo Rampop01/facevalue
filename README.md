@@ -1,11 +1,45 @@
+<div align="center">
+
 # Face Value 🟨🤔
 
-**A party game where your friends stick a secret number on your forehead. Everyone can see it, except you.**
+### Everyone can see your number. Except you.
 
-Ask yes-or-no questions about your own number. The chain answers on the encrypted number, so nobody (not the other
-players, not a server, not this website) can lie to you or peek for you. Guess it before everyone else does.
+**The forehead party game, rebuilt so nobody can cheat: not your friends, not a server, not even this website.**
 
-Built for the **Zama Developer Program, Season 5: Confidential Gaming**, on Sepolia with the Zama Protocol (FHEVM).
+<img src="docs/screenshots/01-landing.jpg" alt="Face Value landing page" width="900">
+
+**[▶ Play now](https://facevalue-nmok.onrender.com)** ·
+[Contract on Sepolia](https://sepolia.etherscan.io/address/0x068812BCd5B690b29e25e2807f0b4D90f5C579C1) ·
+[Verified source](https://repo.sourcify.dev/11155111/0x068812BCd5B690b29e25e2807f0b4D90f5C579C1) ·
+[How to play](#play-it-step-by-step)
+
+*Built for the Zama Developer Program, Season 5: Confidential Gaming. Runs on Sepolia with the Zama Protocol (FHEVM).*
+
+</div>
+
+---
+
+## Why you'll love it
+
+You've played this at a party. Someone sticks a note on your forehead, everyone else can read it, and you ask
+questions until you work out what it says. It's loud, it's silly, and it only works because everyone in the room plays
+fair.
+
+**Face Value takes that game online without the trust problem.** Your friends write your number, it's encrypted in
+their browser, and it lives on-chain as a ciphertext that **every player can decrypt except you**. You ask yes/no
+questions, and the chain answers them on the encrypted number. Nobody gets to lie, peek, or quietly change the number
+halfway through.
+
+| | |
+| --- | --- |
+| 🙈 **A secret only you can't read** | The Zama access list grants your number to everyone at the table and skips you. That's the rule of the game, and it's enforced by cryptography, not by the UI |
+| 🤖 **The chain is the quiz master** | *"Is mine bigger than Sisi's?"* compares two encrypted numbers on-chain. Only the YES/NO bit is ever opened |
+| 👂 **Every question is a clue** | Other players' questions leak hints about **your** number. Listen, and your notebook crosses numbers out for you |
+| 🃏 **No two games alike** | 3 random question cards each turn, so you can't just binary-search. Play the hand you're dealt |
+| 🎭 **A real game show** | 3D stage, house players with personalities and voices, YES/NO stamps, a giant **YOUR TURN!**, confetti |
+| ⚡ **No wallet pop-ups mid-game** | One sign-in, then a browser game key signs every move silently |
+| 🍿 **Play now or with friends** | Jump into a 1v1 against a house player in seconds, or send a link to the group chat for a 5-player table |
+| 🏆 **Ratings on-chain** | Every game moves your rating; the *Best Mind Readers* leaderboard reads straight from the contract |
 
 | | |
 | --- | --- |
@@ -17,18 +51,148 @@ Built for the **Zama Developer Program, Season 5: Confidential Gaming**, on Sepo
 
 ## Contents
 
-1. [The game in 30 seconds](#the-game-in-30-seconds)
-2. [Why this game needs FHE](#why-this-game-needs-fhe)
-3. [User flow](#user-flow)
-4. [Full rules](#full-rules)
-5. [Confidentiality design](#confidentiality-design)
-6. [Fairness: what a cheater could try, and why it fails](#fairness-what-a-cheater-could-try-and-why-it-fails)
-7. [The contract](#the-contract)
-8. [The app](#the-app)
-9. [The house players (Sisi, Miemie, Bobo)](#the-house-players-sisi-miemie-bobo)
-10. [Architecture](#architecture)
-11. [Run it yourself](#run-it-yourself)
-12. [Repo layout](#repo-layout)
+1. [Play it, step by step](#play-it-step-by-step)
+2. [The game in 30 seconds](#the-game-in-30-seconds)
+3. [Why this game needs FHE](#why-this-game-needs-fhe)
+4. [User flow](#user-flow)
+5. [Full rules](#full-rules)
+6. [Confidentiality design](#confidentiality-design)
+7. [Fairness: what a cheater could try, and why it fails](#fairness-what-a-cheater-could-try-and-why-it-fails)
+8. [The contract](#the-contract)
+9. [The app](#the-app)
+10. [The house players (Sisi, Miemie, Bobo)](#the-house-players-sisi-miemie-bobo)
+11. [Architecture](#architecture)
+12. [Run it yourself](#run-it-yourself)
+13. [Repo layout](#repo-layout)
+
+---
+
+## Play it, step by step
+
+Every screenshot below is from one real game on Sepolia (table #13): you against Sisi, the cleverest house player. Sisi
+wrote **31** on your forehead. You wrote **42** on hers. Here's how you cracked it.
+
+### Step 1 · Open the site
+
+Go to **https://facevalue-nmok.onrender.com**. The title slaps onto the screen note by note, and the face beside it flips
+between what **you** see on your forehead (**?**) and what **everyone else** sees (a number).
+
+You'll need a browser wallet (MetaMask or similar) on **Sepolia**, with a little Sepolia ETH.
+
+### Step 2 · See who sees what
+
+Scroll down to **Who sees what?** Click any seat to sit there. You can read everybody's number except your own, and the
+panel beside it shows the matching access list from the contract: `FHE.allow(note, x)` ✓ for every player, ✗ **never**
+for the wearer.
+
+<p align="center"><img src="docs/screenshots/02-who-sees-what.jpg" alt="Who sees what: sit in any seat, read every number but yours" width="800"></p>
+
+### Step 3 · Learn the rules (it takes 20 seconds)
+
+The rules fit on three sticky notes: **they stick it, you ask, you guess.**
+
+<p align="center"><img src="docs/screenshots/03-rules.jpg" alt="The rules on three sticky notes" width="800"></p>
+
+Below them are **the deck** (seven kinds of question plus the guess) and **tonight's contestants**, the three house
+players who are always ready for a game:
+
+<p align="center"><img src="docs/screenshots/04-deck-contestants.jpg" alt="The deck and the house players Sisi, Miemie and Bobo" width="800"></p>
+
+### Step 4 · Take a seat and get your name tag
+
+Click **▶ Take a seat**. Connect your wallet and pick a name. That's **one transaction**: `register(name, gameKey)`
+links a small *game key* that lives in your browser and sends it 0.01 Sepolia ETH for gas. From now on that key signs
+every move, so **no wallet pop-ups during the game**.
+
+### Step 5 · Pick your table
+
+<p align="center"><img src="docs/screenshots/05-pick-your-table.jpg" alt="Pick your table: play now or with friends" width="800"></p>
+
+- **⚡ Play now**: pick one or more house players (Sisi, Miemie, Bobo) and start straight away. Here: **1v1 vs Sisi**.
+- **🍿 Play with friends**: choose 2 to 5 seats, get a link, drop it in the group chat. Friends take a seat; the host
+  can start early.
+- **Your tables / open tables**: rejoin a game or sit down at someone else's.
+
+### Step 6 · Stick a number on your opponent
+
+The stage opens and the players walk on. You have 90 seconds to **write a number from 1 to 50 for the next player**.
+Make it hard. Make it funny.
+
+<p align="center"><img src="docs/screenshots/06-sticking.jpg" alt="Write a number for Sisi on the number pad" width="800"></p>
+
+The moment you tap a number, your browser **encrypts it** with the Zama relayer SDK (with a zero-knowledge proof that
+you know it). Hit **slap it on** and it goes on-chain as a ciphertext. Sisi will never see it. Everyone else can.
+
+### Step 7 · Both notes are on
+
+You can read Sisi's forehead: **42**. Yours just says **?**. It's encrypted on-chain, and the contract never gave your
+wallet or your game key the right to decrypt it.
+
+<p align="center"><img src="docs/screenshots/07-stuck.jpg" alt="Sisi wears 42; your note shows ?" width="800"></p>
+
+### Step 8 · YOUR TURN!
+
+When it's your turn, you can't miss it: **YOUR TURN!** slams onto the stage, the stage glows yellow, and the browser tab
+changes to 🟡 so you notice even from another tab.
+
+<p align="center"><img src="docs/screenshots/08-your-turn.jpg" alt="YOUR TURN splash on the stage" width="800"></p>
+
+Underneath are your **3 question cards** (dealt at random on-chain), and on the right your **notebook**, where all 50
+numbers your number could be are listed.
+
+### Step 9 · Play a card
+
+Pick a card and set its argument. Here: **📈 Over…?** with the slider at 25, so the question is *"Is my number over 25?"*
+
+<p align="center"><img src="docs/screenshots/09-pick-a-card.jpg" alt="Choosing the Over card with the slider at 25" width="800"></p>
+
+Send it, and the question goes up on stage straight away while the chain works.
+
+### Step 10 · The chain answers
+
+The contract compares the **encrypted** number with 25, gets an encrypted YES/NO, and makes only that single bit public.
+The answer is stamped on the card for the whole table: **YES!**
+
+<p align="center"><img src="docs/screenshots/10-answer-yes.jpg" alt="The answer stamped YES and the notebook crosses out 1 to 25" width="800"></p>
+
+Your notebook crosses out 1 to 25 in red. **25 numbers left.**
+
+### Step 11 · Listen to everyone else
+
+On Sisi's turn she asks about **her** number, and the answer may teach you something too. Every question asked at the
+table is listed under **At the table** in your notebook. Questions that compare against you (*"Is mine bigger than
+yours?"*, *"Is mine within 5 of yours?"*) cross off your numbers automatically.
+
+<p align="center"><img src="docs/screenshots/11-listen.jpg" alt="Sisi's question on stage; your notebook shows the table's history" width="800"></p>
+
+### Step 12 · Narrow it down
+
+A few turns later: *Over 38?* **NO**. *Over 32?* **NO**. *Over 29?* **YES**. Your notebook is down to **30, 31, 32**.
+
+<p align="center"><img src="docs/screenshots/12-narrowing.jpg" alt="The notebook narrowed to 30, 31 and 32" width="800"></p>
+
+### Step 13 · Make your guess
+
+Switch to **🎯 Guess my number** and tap your pick. Get it right and you win. Get it wrong and you lose a ❤️, but you
+learn whether you're **higher** or **lower**. You have three hearts.
+
+<p align="center"><img src="docs/screenshots/13-guess-pad.jpg" alt="The guess pad with 31 selected" width="800"></p>
+
+### Step 14 · CORRECT!
+
+The contract checks the guess **on the ciphertext**. The Zama KMS opens the result with a signature, and
+`settle()` posts it back on-chain, where `FHE.checkSignatures` verifies it. Nobody can fake a win.
+
+<p align="center"><img src="docs/screenshots/14-correct.jpg" alt="You guess: is it 31? CORRECT" width="800"></p>
+
+### Step 15 · You win 👑
+
+Confetti. **Every number is revealed**, so anyone can replay every question and check that every answer was honest.
+Your rating moves on-chain. Hit **Rematch**, **Share on X**, or start a **New game**.
+
+<p align="center"><img src="docs/screenshots/15-you-win.jpg" alt="YOU WIN: your forehead said 31" width="800"></p>
+
+With 3 to 5 players the game doesn't stop at the first correct guess: everyone else plays on for 🥈 and 🥉.
 
 ---
 
@@ -467,6 +631,7 @@ bot/house.mts                the house players
 bot/server.mjs               serves the app and keeps the house players running
 scripts/e2e-sepolia.mts      a full game on Sepolia from the command line
 render.yaml                  hosting
+docs/screenshots/            the walkthrough screenshots in this README
 ```
 
 ---
