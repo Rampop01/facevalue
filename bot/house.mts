@@ -27,7 +27,6 @@ const abi = (await import("../web/src/abi.json", { with: { type: "json" } })).de
 
 const RPC = process.env.VITE_RPC_URL ?? "https://ethereum-sepolia-rpc.publicnode.com";
 const CONTRACT = process.env.VITE_CONTRACT!;
-const FROM = Number(process.env.VITE_DEPLOY_BLOCK ?? 0);
 if (!CONTRACT || !process.env.MNEMONIC) throw new Error("Need VITE_CONTRACT and MNEMONIC");
 
 const provider = new ethers.JsonRpcProvider(RPC, 11155111, { staticNetwork: true });
@@ -130,15 +129,13 @@ const tables = new Set<number>();
 const did = new Map<string, string>(); // `${id}:${who}` -> last action key (lagging nodes can serve stale state)
 const laughed = new Set<string>();
 const acted = new Map<string, number>(); // `${id}:${bot}` -> lastAction of the turn it last played
-let scanned = FROM - 1;
+let seen = 0;
 
+/** New tables since the last scan. IDs run 1..tableCount, read from the contract (public RPCs prune old logs). */
 async function scan() {
-  const latest = await provider.getBlockNumber();
-  for (let f = scanned + 1; f <= latest; f += 45_000) {
-    const to = f + 44_999 >= latest ? "latest" : f + 44_999;
-    for (const e of (await reader.queryFilter(reader.filters.TableCreated(), f, to)) as ethers.EventLog[]) tables.add(Number(e.args.id));
-  }
-  scanned = latest - 5;
+  const count = Number(await reader.tableCount());
+  for (let id = Math.max(seen + 1, count - 200, 1); id <= count; id++) tables.add(id);
+  seen = count;
 }
 
 // each bot wallet sends one transaction at a time (so its nonces never clash), but different bots and

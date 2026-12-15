@@ -113,16 +113,23 @@ export async function stickers(id: number, n: number): Promise<string[]> {
   return Promise.all(Array.from({ length: n }, (_, s) => readGame.stuckBy(id, s).then(String)));
 }
 
+/**
+ * The newest table IDs, newest first. IDs run 1..tableCount, so they're read from the contract
+ * itself: public RPCs prune old logs, and eth_getLogs from the deploy block stops working.
+ */
+async function recentIds(n: number): Promise<number[]> {
+  const count = Number(await readGame.tableCount());
+  return Array.from({ length: Math.min(n, count) }, (_, i) => count - i);
+}
+
 export async function myTables(me: string): Promise<number[]> {
-  const evs = await logs(readGame.filters.Joined(null, me));
-  return [...new Set(evs.map((e) => Number(e.args.id)))].sort((a, b) => b - a);
+  const ts = await Promise.all((await recentIds(60)).map(getTable));
+  return ts.filter((t) => t.players.some((p) => p.toLowerCase() === me.toLowerCase())).map((t) => t.id);
 }
 
 export async function openTables(): Promise<TableView[]> {
-  const evs = await logs(readGame.filters.TableCreated());
-  const ids = evs.filter((e) => !e.args.inviteOnly).map((e) => Number(e.args.id)).sort((a, b) => b - a).slice(0, 15);
-  const ts = await Promise.all(ids.map(getTable));
-  return ts.filter((t) => t.status === 1 && t.players.length < t.seats);
+  const ts = await Promise.all((await recentIds(40)).map(getTable));
+  return ts.filter((t) => !t.inviteOnly && t.status === 1 && t.players.length < t.seats).slice(0, 15);
 }
 
 export type Profile = { address: string; name: string; rating: number; wins: number; losses: number; streak: number; bestStreak: number; joined: boolean };
