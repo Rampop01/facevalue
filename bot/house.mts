@@ -129,13 +129,13 @@ const tables = new Set<number>();
 const did = new Map<string, string>(); // `${id}:${who}` -> last action key (lagging nodes can serve stale state)
 const laughed = new Set<string>();
 const acted = new Map<string, number>(); // `${id}:${bot}` -> lastAction of the turn it last played
-let seen = 0;
+let lastCount = 0;
 
 /** New tables since the last scan. IDs run 1..tableCount, read from the contract (public RPCs prune old logs). */
 async function scan() {
   const count = Number(await reader.tableCount());
-  for (let id = Math.max(seen + 1, count - 200, 1); id <= count; id++) tables.add(id);
-  seen = count;
+  for (let id = Math.max(lastCount + 1, count - 200, 1); id <= count; id++) tables.add(id);
+  lastCount = count;
 }
 
 // each bot wallet sends one transaction at a time (so its nonces never clash), but different bots and
